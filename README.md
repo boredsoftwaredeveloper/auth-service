@@ -17,7 +17,7 @@ Requires Java 21.
 
 ## Code quality
 
-- **SonarQube Cloud** analyses every push and pull request automatically (Automatic Analysis, through its GitHub app).
+- **SonarQube Cloud** analyses `master` and every pull request automatically (Automatic Analysis, through its GitHub app).
   The `SonarCloud Code Analysis` check is required on `master`, so a failing quality gate blocks the merge.
   Test coverage is enforced in CI by the JaCoCo gate (90%) inside `./gradlew check`, not by Sonar.
 - **CodeRabbit** reviews pull requests using the organization's central config in
