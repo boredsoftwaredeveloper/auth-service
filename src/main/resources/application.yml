@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: auth-service
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: ${PORT:8083}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# LOG_FORMAT=ecs switches structured JSON logs on in Cloud Run; empty locally keeps logs readable.
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:}
