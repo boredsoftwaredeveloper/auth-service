@@ -15,17 +15,13 @@ Authorization Server setup, user accounts and login pages follow in later phases
 
 Requires Java 21.
 
-## Code quality (SonarQube / SonarQube Cloud)
+## Code quality
 
-The build is Sonar-ready: the `org.sonarqube` plugin is applied and the JaCoCo XML report is wired in.
-
-```bash
-export SONAR_TOKEN=<your token>
-./gradlew clean test jacocoTestReport sonar
-# self-hosted server: add -Dsonar.host.url=http://localhost:9000
-```
-
-Edit `sonar.projectKey` and `sonar.organization` in `build.gradle` to match the project you create in Sonar.
+- **SonarQube Cloud** analyses `master` and every pull request automatically (Automatic Analysis, through its GitHub app).
+  The `SonarCloud Code Analysis` check is required on `master`, so a failing quality gate blocks the merge.
+  Test coverage is enforced in CI by the JaCoCo gate (90%) inside `./gradlew check`, not by Sonar.
+- **CodeRabbit** reviews pull requests using the organization's central config in
+  [boredsoftwaredeveloper/coderabbit](https://github.com/boredsoftwaredeveloper/coderabbit).
 
 ## Layout
 
