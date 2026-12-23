@@ -7,7 +7,15 @@ on:
     branches: [ "master" ]
 
 permissions:
+  id-token: write
   contents: read
+
+env:
+  GCP_PROJECT: boredsoftwaredev
+  GCP_REGION: us-central1
+  AR_REPO: backend
+  SERVICE_NAME: auth-service
+  RUNTIME_SA: cloud-run-runtime@boredsoftwaredev.iam.gserviceaccount.com
 
 jobs:
   build:
@@ -36,3 +44,50 @@ jobs:
           name: jacoco-report
           path: build/reports/jacoco/test/html
           if-no-files-found: ignore
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/849094850972/locations/global/workloadIdentityPools/github/providers/github-provider
+          service_account: github-deployer@boredsoftwaredev.iam.gserviceaccount.com
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.sha }} .
+
+      - name: Push Docker image
+        run: |
+          docker push ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.sha }}
+
+      # --update-* (never --set-*): set replaces everything on the service and would wipe values added later
+      # (secrets, issuer URL). Public ingress because the login pages are public; access control is in the app.
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.SERVICE_NAME }} \
+            --image ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.sha }} \
+            --region ${{ env.GCP_REGION }} \
+            --platform managed \
+            --allow-unauthenticated \
+            --service-account=${{ env.RUNTIME_SA }} \
+            --min-instances=0 \
+            --max-instances=2 \
+            --memory=1Gi \
+            --cpu=1 \
+            --concurrency=80 \
+            --timeout=60 \
+            --update-env-vars=LOG_FORMAT=ecs
