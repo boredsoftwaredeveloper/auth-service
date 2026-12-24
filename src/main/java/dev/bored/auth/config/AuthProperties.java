@@ -16,7 +16,7 @@ import java.time.Duration;
  * @param issuer         public base URL of this service; the {@code iss} claim and OIDC discovery use it
  * @param frontendUrl    base URL of the Angular app, which hosts the login screen
  * @param gatewayBaseUrl base URL of the api-gateway, which is the OAuth2 client (BFF)
- * @param cookieDomain   parent domain for the CSRF cookie so the Angular app can read it; blank for local runs
+ * @param csrfCookieName name of the CSRF cookie; keep the {@code __Host-} prefix everywhere except plain-http local runs
  * @param client         the registered {@code bored-web} client
  * @param keys           token signing keys
  * @param accounts       login lockout and email-token policy
@@ -30,7 +30,7 @@ public record AuthProperties(
         @NotBlank String issuer,
         @NotBlank String frontendUrl,
         @NotBlank String gatewayBaseUrl,
-        String cookieDomain,
+        @NotBlank @DefaultValue("__Host-XSRF-TOKEN") String csrfCookieName,
         @Valid @NotNull Client client,
         @Valid @NotNull Keys keys,
         @DefaultValue Accounts accounts,

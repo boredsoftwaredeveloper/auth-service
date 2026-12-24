@@ -46,9 +46,9 @@ class AccountApiIT extends AbstractIntegrationTest {
         return UUID.randomUUID() + "@test.example";
     }
 
-    /** What the Angular app sends: the XSRF-TOKEN cookie value echoed in the X-XSRF-TOKEN header. */
+    /** What the Angular app sends: the token from GET /api/csrf in the X-XSRF-TOKEN header, the cookie attached by the browser. */
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
-        return request.cookie(new Cookie("XSRF-TOKEN", "csrf-value")).header("X-XSRF-TOKEN", "csrf-value")
+        return request.cookie(new Cookie("__Host-XSRF-TOKEN", "csrf-value")).header("X-XSRF-TOKEN", "csrf-value")
                 .contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
@@ -69,11 +69,17 @@ class AccountApiIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void csrfEndpointSetsTheCookieTheAngularAppReads() throws Exception {
-        Cookie cookie = mockMvc.perform(get("/api/csrf")).andExpect(status().isNoContent()).andReturn().getResponse().getCookie("XSRF-TOKEN");
+    void csrfEndpointReturnsTheTokenAndSetsTheHttpOnlyCookie() throws Exception {
+        var result = mockMvc.perform(get("/api/csrf")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN"))
+                .andExpect(jsonPath("$.parameterName").value("_csrf"))
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andReturn();
+        Cookie cookie = result.getResponse().getCookie("__Host-XSRF-TOKEN");
 
         assertThat(cookie).isNotNull();
-        assertThat(cookie.isHttpOnly()).isFalse();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getDomain()).isNull();
     }
 
     @Test

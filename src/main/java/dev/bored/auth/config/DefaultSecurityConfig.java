@@ -2,6 +2,7 @@ package dev.bored.auth.config;
 
 import dev.bored.auth.security.CsrfCookieFilter;
 import dev.bored.auth.security.EmailNotVerifiedException;
+import dev.bored.auth.security.OriginCheckFilter;
 import dev.bored.auth.security.SpaCsrfCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +12,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 /**
  * Everything outside the OAuth2 endpoints: health probes, and the form-login processing endpoint that the
@@ -41,7 +43,8 @@ public class DefaultSecurityConfig {
                         // limited to what the user may learn after a correct password.
                         .failureHandler((request, response, exception) -> response.sendRedirect(
                                 loginPage + (exception instanceof EmailNotVerifiedException ? "?error=unverified" : "?error"))))
-                .csrf(new SpaCsrfCustomizer(properties.cookieDomain()))
+                .csrf(new SpaCsrfCustomizer(properties.csrfCookieName()))
+                .addFilterBefore(new OriginCheckFilter(properties.frontendUrl()), CsrfFilter.class)
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(
                         csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")));

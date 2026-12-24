@@ -5,9 +5,9 @@ Spring Authorization Server. It issues the ES256-signed JWTs (access and refresh
 that `profile-service` and `stream-service` validate.
 
 There is no server-rendered UI. The login screen is an Angular route (`/login`) in `homepage-client`: an unauthenticated
-`/oauth2/authorize` request is redirected there, the form posts to `POST /login` here with the CSRF token from the
-`XSRF-TOKEN` cookie, and Spring then continues the saved authorize request. The app, the gateway and this service must
-share one registrable domain (cookie scope), so a domain move changes all three together.
+`/oauth2/authorize` request is redirected there, the form posts to `POST /login` here with the CSRF token (fetched from
+`GET /api/csrf`) in the `_csrf` field, and Spring then continues the saved authorize request. The app, the gateway and
+this service must share one registrable domain (the cookies are same-site), so a domain move changes all three together.
 
 Status: authorization server, token signing, client registration, sign-up with email verification, and account lockout
 are in place. Password reset, a real email provider, refresh-token reuse detection and federated login follow in later
@@ -20,7 +20,7 @@ phases.
 | `AUTH_ISSUER` | Public base URL; the `iss` claim and OIDC discovery use it |
 | `FRONTEND_URL` | Angular app base URL (hosts `/login`) |
 | `GATEWAY_BASE_URL` | api-gateway base URL; `bored-web` redirect URI is `<this>/login/oauth2/code/bored` |
-| `COOKIE_DOMAIN` | Parent domain for the `XSRF-TOKEN` cookie, e.g. `boredsoftwaredeveloper.xyz` (a leading dot is stripped: Tomcat rejects it); blank locally |
+| `CSRF_COOKIE_NAME`, `SESSION_COOKIE_NAME` | Cookie names, default `__Host-XSRF-TOKEN` / `__Host-SESSION` (host-only, `Secure`, `Path=/`, so sibling subdomains cannot overwrite them). Browsers only accept `__Host-` cookies over https, so a plain-http local run needs `CSRF_COOKIE_NAME=XSRF-TOKEN` and `SESSION_COOKIE_NAME=SESSION` |
 | `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
 | `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
@@ -32,12 +32,13 @@ Data lives in schema `iam` (not exposed through the Supabase Data API). Flyway h
 
 ## Account API (used by the Angular app)
 
-JSON under `/api`, public, CORS-enabled for the app origin, and protected by the cookie CSRF token (send the
-`XSRF-TOKEN` cookie value in an `X-XSRF-TOKEN` header; `GET /api/csrf` sets the cookie).
+JSON under `/api`, public, CORS-enabled for the app origin. State-changing calls need the CSRF token: fetch it with
+`GET /api/csrf` and send it in the `X-XSRF-TOKEN` header (the matching `HttpOnly` cookie is attached by the browser).
+They must also come from the app's origin: a foreign `Origin` (or a cross-site `Sec-Fetch-Site`) gets a 403.
 
 | Endpoint | Result |
 |---|---|
-| `GET /api/csrf` | 204, sets the `XSRF-TOKEN` cookie |
+| `GET /api/csrf` | 200 `{headerName, parameterName, token}` and sets the `__Host-XSRF-TOKEN` cookie; never cached |
 | `POST /api/register` `{email, password}` | 202 whether or not the address is taken (no user enumeration); 400 for invalid input, a password outside 12-128 characters, or a breached password |
 | `POST /api/verify-email` `{token}` | 204; 400 for an unknown, expired or already used link |
 | `POST /api/verify-email/resend` `{email}` | 202, always |

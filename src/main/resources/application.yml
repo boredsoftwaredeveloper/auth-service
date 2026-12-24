@@ -60,6 +60,14 @@ server:
   shutdown: graceful
   # Cloud Run terminates TLS; trust X-Forwarded-* so redirects, cookies and the issuer use https.
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # A __Host- cookie must be Secure, Path=/ and have no Domain, so sibling subdomains cannot overwrite it
+        # (cookie tossing). Secure follows the request scheme, which is https behind Cloud Run.
+        name: ${SESSION_COOKIE_NAME:__Host-SESSION}
+        http-only: true
+        same-site: lax
 
 management:
   endpoints:
@@ -76,7 +84,7 @@ bored:
     issuer: ${AUTH_ISSUER:http://localhost:8083}
     frontend-url: ${FRONTEND_URL:http://localhost:4200}
     gateway-base-url: ${GATEWAY_BASE_URL:http://localhost:8080}
-    cookie-domain: ${COOKIE_DOMAIN:}
+    csrf-cookie-name: ${CSRF_COOKIE_NAME:__Host-XSRF-TOKEN}
     client:
       id: bored-web
       secret: ${BORED_WEB_CLIENT_SECRET:}

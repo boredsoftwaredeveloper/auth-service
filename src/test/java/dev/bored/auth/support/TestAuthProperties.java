@@ -13,7 +13,7 @@ public final class TestAuthProperties {
     }
 
     public static AuthProperties create() {
-        return new AuthProperties("https://auth.test.example", "https://app.test.example", "https://api.test.example", "",
+        return new AuthProperties("https://auth.test.example", "https://app.test.example", "https://api.test.example", "__Host-XSRF-TOKEN",
                 new AuthProperties.Client("bored-web", "plain-secret"), new AuthProperties.Keys("pem", null),
                 new AuthProperties.Accounts(5, Duration.ofMinutes(15), Duration.ofHours(24)),
                 new AuthProperties.Mail(false, "no-reply@test.example", "Bored Test"));
