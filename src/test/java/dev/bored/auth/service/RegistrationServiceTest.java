@@ -78,7 +78,7 @@ class RegistrationServiceTest {
     @Test
     void registersAnAccountWithTheUserRoleAHashedPasswordAndAVerificationEmail() {
         when(encoder.encode(PASSWORD)).thenReturn("{enc}hash");
-        when(accounts.existsByEmail("owner@test.example")).thenReturn(false);
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.empty());
         when(accounts.saveAndFlush(any(UserAccount.class))).thenAnswer(call -> {
             UserAccount account = call.getArgument(0);
             account.setId(UUID.randomUUID());
@@ -111,9 +111,11 @@ class RegistrationServiceTest {
     }
 
     @Test
-    void aTakenAddressDoesTheSameWorkButCreatesAndSendsNothing() {
+    void aVerifiedAddressDoesTheSameWorkButChangesAndSendsNothing() {
+        UserAccount verified = saved("owner@test.example");
+        verified.setEmailVerifiedAt(NOW);
         when(encoder.encode(PASSWORD)).thenReturn("{enc}hash");
-        when(accounts.existsByEmail("owner@test.example")).thenReturn(true);
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.of(verified));
 
         service.register("owner@test.example", PASSWORD);
 
@@ -121,6 +123,24 @@ class RegistrationServiceTest {
         verify(encoder).encode(PASSWORD);
         verify(accounts, never()).saveAndFlush(any());
         verifyNoInteractions(credentials, tokens, events);
+    }
+
+    @Test
+    void registeringAnUnverifiedAddressReplacesTheEarlierPasswordAndSendsAFreshLink() {
+        UserAccount unverified = saved("owner@test.example");
+        Credential attackerCredential = new Credential(unverified.getId(), "{enc}attacker");
+        when(encoder.encode(PASSWORD)).thenReturn("{enc}owner");
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.of(unverified));
+        when(credentials.findById(unverified.getId())).thenReturn(Optional.of(attackerCredential));
+
+        service.register("owner@test.example", PASSWORD);
+
+        assertThat(attackerCredential.getPasswordHash()).isEqualTo("{enc}owner");
+        verify(credentials).save(attackerCredential);
+        verify(tokens).deleteByUserIdAndPurposeAndUsedAtIsNull(unverified.getId(), EmailTokenPurpose.VERIFY_EMAIL);
+        verify(tokens).save(any(EmailToken.class));
+        verify(events).publishEvent(any(VerificationEmailRequested.class));
+        verify(accounts, never()).saveAndFlush(any());
     }
 
     @Test
@@ -135,7 +155,7 @@ class RegistrationServiceTest {
     @Test
     void aConcurrentDuplicateIsSwallowedLikeAnyOtherDuplicate() {
         when(encoder.encode(PASSWORD)).thenReturn("{enc}hash");
-        when(accounts.existsByEmail("owner@test.example")).thenReturn(false);
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.empty());
         when(accounts.saveAndFlush(any(UserAccount.class))).thenThrow(new DataIntegrityViolationException("duplicate"));
 
         assertThatCode(() -> service.register("owner@test.example", PASSWORD)).doesNotThrowAnyException();
