@@ -72,7 +72,9 @@ public class IamTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
                 .claim("email_verified", account.getEmailVerifiedAt() != null)
                 .claim("amr", new ArrayList<>(List.of("pwd")));
         OAuth2Authorization authorization = context.getAuthorization();
-        if (authorization != null) {
+        // Only the access token carries the revocation id. The ID token's own sid is Spring's (a hash of the auth session) and
+        // RP-initiated logout checks it against that session: overwriting it makes every logout fail with invalid_token.
+        if (accessToken && authorization != null) {
             claims.claim("sid", authorization.getId());
         }
     }

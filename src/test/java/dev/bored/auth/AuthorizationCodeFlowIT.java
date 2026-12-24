@@ -312,6 +312,36 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
         assertThat(location(response)).isEqualTo(FRONTEND_URL);
     }
 
+    @Test
+    void logoutWithTheIdTokenHintEndsTheAuthSessionAndSendsTheBrowserBackToTheSite() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
+        String code = authorizeAndLogin(user.getEmail());
+        JsonNode tokens = exchange("authorization_code", Map.of("code", code, "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
+        String idToken = tokens.get("id_token").asText();
+
+        HttpResponse<String> logout = get(base() + "/connect/logout?id_token_hint=" + enc(idToken)
+                + "&post_logout_redirect_uri=" + enc(FRONTEND_URL));
+
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).startsWith(FRONTEND_URL);
+        // The auth session is gone: authorizing again needs a fresh sign-in instead of returning a code.
+        HttpResponse<String> again = get(authorizeUrl());
+        assertThat(location(again)).isEqualTo(FRONTEND_URL + "/login");
+    }
+
+    @Test
+    void theIdTokenKeepsSpringsOwnSidSoLogoutCanCheckItAndOnlyTheAccessTokenCarriesTheRevocationSid() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
+        String code = authorizeAndLogin(user.getEmail());
+        JsonNode tokens = exchange("authorization_code", Map.of("code", code, "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
+
+        String accessSid = SignedJWT.parse(tokens.get("access_token").asText()).getJWTClaimsSet().getStringClaim("sid");
+        String idSid = SignedJWT.parse(tokens.get("id_token").asText()).getJWTClaimsSet().getStringClaim("sid");
+
+        assertThat(accessSid).isNotBlank();
+        assertThat(idSid).isNotEqualTo(accessSid);
+    }
+
     private String base() {
         return "http://localhost:" + port;
     }
