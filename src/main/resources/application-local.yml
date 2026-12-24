@@ -1,8 +1,17 @@
 # Local development only: activate with SPRING_PROFILES_ACTIVE=local.
-# Prints the verification link (a secret) because no mail is sent, and connects to a Postgres without TLS.
+# Prints the verification link (a secret) because no mail is sent, connects to a Postgres without TLS, and uses plain
+# cookie names because browsers only accept __Host- cookies over https.
 spring:
   datasource:
     url: jdbc:postgresql://${SUPABASE_DB_HOST:localhost}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=disable
+server:
+  servlet:
+    session:
+      cookie:
+        name: SESSION
+bored:
+  auth:
+    csrf-cookie-name: XSRF-TOKEN
 logging:
   level:
     dev.bored.auth.service.LoggingEmailSender: DEBUG

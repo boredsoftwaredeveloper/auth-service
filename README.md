@@ -20,7 +20,7 @@ phases.
 | `AUTH_ISSUER` | Public base URL; the `iss` claim and OIDC discovery use it |
 | `FRONTEND_URL` | Angular app base URL (hosts `/login`) |
 | `GATEWAY_BASE_URL` | api-gateway base URL; `bored-web` redirect URI is `<this>/login/oauth2/code/bored` |
-| `CSRF_COOKIE_NAME`, `SESSION_COOKIE_NAME` | Cookie names, default `__Host-XSRF-TOKEN` / `__Host-SESSION` (host-only, `Secure`, `Path=/`, so sibling subdomains cannot overwrite them). Browsers only accept `__Host-` cookies over https, so a plain-http local run needs `CSRF_COOKIE_NAME=XSRF-TOKEN` and `SESSION_COOKIE_NAME=SESSION` |
+| `CSRF_COOKIE_NAME`, `SESSION_COOKIE_NAME` | Cookie names, default `__Host-XSRF-TOKEN` / `__Host-SESSION` (host-only, `Secure`, `Path=/`, so sibling subdomains cannot overwrite them). Browsers only accept `__Host-` cookies over https, so the `local` profile switches to `XSRF-TOKEN` / `SESSION` for plain-http runs |
 | `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
 | `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
