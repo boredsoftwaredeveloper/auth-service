@@ -250,6 +250,17 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
         assertThat(accounts.findByEmail(user.getEmail()).orElseThrow().getFailedLoginCount()).isZero();
     }
 
+    @Test
+    void aDirectSignInWithoutAnAuthorizeRequestLandsOnTheSiteNotOnThisHost() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
+        getJson(base() + "/api/csrf");
+
+        HttpResponse<String> response = postLogin(user.getEmail(), PASSWORD, xsrf());
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(location(response)).isEqualTo(FRONTEND_URL);
+    }
+
     private String base() {
         return "http://localhost:" + port;
     }
