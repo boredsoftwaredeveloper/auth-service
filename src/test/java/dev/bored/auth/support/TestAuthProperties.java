@@ -17,6 +17,7 @@ public final class TestAuthProperties {
                 new AuthProperties.Client("bored-web", "plain-secret"), new AuthProperties.Keys("pem", null),
                 new AuthProperties.Accounts(5, Duration.ofMinutes(15), Duration.ofHours(24), 3),
                 new AuthProperties.RateLimit(1, 10, 5, 5, 30),
+                new AuthProperties.Tokens(Duration.ofSeconds(10), Duration.ofDays(31), Duration.ofMinutes(16)),
                 new AuthProperties.Mail(false, "no-reply@test.example", "Bored Test"));
     }
 }

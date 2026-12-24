@@ -78,6 +78,23 @@ The caller address is the **last** `X-Forwarded-For` entry (the one Cloud Run's 
 client-controlled), counted with `trusted-proxy-hops` (1). Spring's forwarded-header filter would strip that header
 and set the remote address from the *first* entry, so `ForwardedHeaderConfig` records the raw header first.
 
+## Refresh-token reuse and session revocation
+
+Refresh tokens rotate (`reuseRefreshTokens(false)`). `ReuseDetectingAuthorizationService` records the SHA-256 of every
+token that is rotated out (`iam.consumed_refresh_token`). If such a token is presented again:
+
+- within `bored.auth.tokens.refresh-grace` (10 s) it is simply refused (`invalid_grant`): two requests refreshing at the
+  same moment is a race, not theft, and the session keeps working;
+- after that the authorization is deleted and its session id is denylisted, so neither the thief nor the owner can
+  refresh again.
+
+`iam.revoked_session` is the denylist (the `sid` claim of access tokens, kept for 16 minutes: the access-token
+lifetime plus skew). `GET /api/revoked-sessions` returns the active ids as `{"sids": [...]}`; it is public because the
+ids are random identifiers that say nothing about who the session belonged to, and it may be cached for 5 seconds.
+Resource servers poll it (common-lib validator) so a revoked session is refused everywhere within about 30 seconds.
+Logout, account disabling and role changes will call `RevocationService.revokeSession` as well. An hourly job purges old
+rows.
+
 ## Run
 
 ```bash

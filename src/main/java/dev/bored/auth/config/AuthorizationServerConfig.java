@@ -1,7 +1,10 @@
 package dev.bored.auth.config;
 
+import dev.bored.auth.repository.ConsumedRefreshTokenRepository;
 import dev.bored.auth.security.CsrfCookieFilter;
+import dev.bored.auth.security.ReuseDetectingAuthorizationService;
 import dev.bored.auth.security.SpaCsrfCustomizer;
+import dev.bored.auth.service.RevocationService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -21,6 +24,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+
+import java.time.Clock;
 
 /**
  * The OAuth2 / OpenID Connect endpoints ({@code /oauth2/*}, {@code /.well-known/*}, {@code /userinfo}, ...) via
@@ -62,8 +67,14 @@ public class AuthorizationServerConfig {
 
     @Bean
     public OAuth2AuthorizationService authorizationService(JdbcTemplate jdbcTemplate,
-                                                           RegisteredClientRepository registeredClientRepository) {
-        return new JdbcOAuth2AuthorizationService(jdbcTemplate, registeredClientRepository);
+                                                           RegisteredClientRepository registeredClientRepository,
+                                                           ConsumedRefreshTokenRepository consumedRefreshTokens,
+                                                           RevocationService revocations,
+                                                           AuthProperties properties,
+                                                           Clock clock) {
+        return new ReuseDetectingAuthorizationService(
+                new JdbcOAuth2AuthorizationService(jdbcTemplate, registeredClientRepository),
+                consumedRefreshTokens, revocations, properties, clock);
     }
 
     @Bean

@@ -36,7 +36,7 @@ public class DefaultSecurityConfig {
         String loginPage = properties.frontendUrl() + "/login";
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/api/csrf", "/api/register", "/api/verify-email", "/api/verify-email/resend").permitAll()
+                        .requestMatchers("/api/csrf", "/api/register", "/api/verify-email", "/api/verify-email/resend", "/api/revoked-sessions").permitAll()
                         .anyRequest().authenticated())
                 .cors(Customizer.withDefaults())
                 .formLogin(login -> login
