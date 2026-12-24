@@ -83,7 +83,7 @@ bored:
       enabled: ${MAIL_ENABLED:false}
       from: ${MAIL_FROM:no-reply@boredsoftwaredeveloper.xyz}
 
-# LOG_FORMAT=ecs switches structured JSON logs on in Cloud Run; empty locally keeps logs readable.
+# LOG_FORMAT switches structured JSON logs on in Cloud Run (common-lib's CloudLoggingStructuredLogFormatter); empty locally keeps logs readable.
 logging:
   structured:
     format:
