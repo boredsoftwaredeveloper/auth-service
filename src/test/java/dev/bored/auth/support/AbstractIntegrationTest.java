@@ -13,7 +13,13 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "bored.auth.issuer=https://auth.test.example",
         "bored.auth.frontend-url=https://app.test.example",
-        "bored.auth.gateway-base-url=https://api.test.example"
+        "bored.auth.gateway-base-url=https://api.test.example",
+        // Tests share one JVM and one client address; the limits themselves are covered by RateLimitIT/RateLimitFilterTest.
+        "bored.auth.rate-limit.login-per-minute=100000",
+        "bored.auth.rate-limit.register-per-hour=100000",
+        "bored.auth.rate-limit.resend-per-hour=100000",
+        "bored.auth.rate-limit.verify-per-hour=100000",
+        "bored.auth.accounts.verification-emails-per-hour=100000"
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
