@@ -9,6 +9,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  packages: read
 
 env:
   GCP_PROJECT: boredsoftwaredev
@@ -36,6 +37,9 @@ jobs:
 
       - name: Build & test
         run: ./gradlew clean check
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload JaCoCo report
         if: always()
@@ -66,8 +70,14 @@ jobs:
         run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev
 
       - name: Build Docker image
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCKER_BUILDKIT: "1"
         run: |
           docker build \
+            --secret id=gh_actor,env=GITHUB_ACTOR \
+            --secret id=gh_token,env=GITHUB_TOKEN \
             -t ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.sha }} .
 
       - name: Push Docker image

@@ -5,11 +5,23 @@ WORKDIR /app
 
 COPY gradlew .
 COPY gradle gradle
-COPY build.gradle settings.gradle ./
-RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
+COPY build.gradle settings.gradle gradle.properties ./
+RUN chmod +x gradlew
+
+# GitHub Packages credentials are mounted as BuildKit secrets so they
+# never land in the final image or its history.
+RUN --mount=type=secret,id=gh_actor \
+    --mount=type=secret,id=gh_token \
+    GITHUB_ACTOR="$(cat /run/secrets/gh_actor)" \
+    GITHUB_TOKEN="$(cat /run/secrets/gh_token)" \
+    ./gradlew dependencies --no-daemon
 
 COPY src src
-RUN ./gradlew clean bootJar -x test --no-daemon
+RUN --mount=type=secret,id=gh_actor \
+    --mount=type=secret,id=gh_token \
+    GITHUB_ACTOR="$(cat /run/secrets/gh_actor)" \
+    GITHUB_TOKEN="$(cat /run/secrets/gh_token)" \
+    ./gradlew clean bootJar -x test --no-daemon
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:21-jre

@@ -13,7 +13,8 @@ Authorization Server setup, user accounts and login pages follow in later phases
 ./gradlew clean check      # tests + JaCoCo coverage gate (90%)
 ```
 
-Requires Java 21.
+Requires Java 21. Shared code comes from `common-lib` (GitHub Packages, version in `gradle.properties`); bump PRs are
+opened automatically on each common-lib release. Locally, set `gpr.user` / `gpr.key` or run `publishToMavenLocal` in common-lib.
 
 ## Code quality
 
