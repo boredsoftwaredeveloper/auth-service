@@ -105,7 +105,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void refreshRotatesTheTokenAndTheOldOneStopsWorking() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         String code = authorizeAndLogin(user.getEmail());
         JsonNode first = exchange("authorization_code", Map.of("code", code, "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
         String oldRefresh = first.get("refresh_token").asText();
@@ -115,7 +115,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
         assertThat(second.get("refresh_token").asText()).isNotEqualTo(oldRefresh);
         SignedJWT refreshed = SignedJWT.parse(second.get("access_token").asText());
         verifySignature(refreshed);
-        assertThat(refreshed.getJWTClaimsSet().getBooleanClaim("email_verified")).isFalse();
+        assertThat(refreshed.getJWTClaimsSet().getBooleanClaim("email_verified")).isTrue();
         HttpResponse<String> replay = tokenRequest("refresh_token", Map.of("refresh_token", oldRefresh));
         assertThat(replay.statusCode()).isEqualTo(400);
         assertThat(JSON.readTree(replay.body()).get("error").asText()).isEqualTo("invalid_grant");
@@ -123,7 +123,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void roleChangesAreVisibleOnTheNextRefresh() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         String code = authorizeAndLogin(user.getEmail());
         JsonNode first = exchange("authorization_code", Map.of("code", code, "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
 
@@ -137,7 +137,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void wrongPasswordSendsTheBrowserBackToTheAngularLoginWithAnError() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         startAuthorization();
 
         HttpResponse<String> response = postLogin(user.getEmail(), "not-the-password", xsrf());
@@ -147,8 +147,32 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void anUnverifiedAccountWithTheRightPasswordIsToldToVerifyAndGetsNoSession() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        startAuthorization();
+
+        HttpResponse<String> response = postLogin(user.getEmail(), PASSWORD, xsrf());
+
+        assertThat(location(response)).isEqualTo(FRONTEND_URL + "/login?error=unverified");
+        assertThat(location(get(authorizeUrl()))).isEqualTo(FRONTEND_URL + "/login");
+        UserAccount after = accounts.findByEmail(user.getEmail()).orElseThrow();
+        assertThat(after.getLastLoginAt()).isNull();
+        assertThat(after.getFailedLoginCount()).isZero();
+    }
+
+    @Test
+    void anUnverifiedAccountWithAWrongPasswordGetsTheGenericErrorSoItsExistenceStaysHidden() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        startAuthorization();
+
+        HttpResponse<String> response = postLogin(user.getEmail(), "not-the-password", xsrf());
+
+        assertThat(location(response)).isEqualTo(FRONTEND_URL + "/login?error");
+    }
+
+    @Test
     void disabledAccountCannotLogIn() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.DISABLED, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.DISABLED, Instant.now());
         startAuthorization();
 
         HttpResponse<String> response = postLogin(user.getEmail(), PASSWORD, xsrf());
@@ -158,7 +182,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void loginWithoutTheCsrfTokenIsRejectedAndDoesNotAuthenticate() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         startAuthorization();
 
         HttpResponse<String> response = postLogin(user.getEmail(), PASSWORD, null);
@@ -190,7 +214,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void fiveWrongPasswordsLockTheAccountEvenAgainstTheRightPasswordUntilTheLockExpires() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         startAuthorization();
 
         for (int attempt = 0; attempt < 5; attempt++) {
@@ -215,7 +239,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     @Test
     void aSuccessfulLoginClearsEarlierFailures() throws Exception {
-        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         startAuthorization();
         postLogin(user.getEmail(), "wrong-password-1", xsrf());
         postLogin(user.getEmail(), "wrong-password-2", xsrf());

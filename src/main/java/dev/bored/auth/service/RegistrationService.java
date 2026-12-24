@@ -24,15 +24,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * Sign-up and email verification.
  * <p>
  * Registration never reveals whether an address is already taken: a duplicate does the same work (policy check and
- * password hash) and returns normally without creating anything. The verification email is sent asynchronously
- * after the commit, so mail latency cannot tell a new address from a taken one. New accounts can sign in before
- * verifying; the {@code email_verified} claim tells the resource servers.
+ * password hash) and returns normally. The verification email is sent asynchronously after the commit, so mail
+ * latency cannot tell a new address from a taken one. Accounts cannot sign in until the address is verified.
  * </p>
  *
  * @author Bored Software Developer
@@ -92,11 +92,30 @@ public class RegistrationService {
     }
 
     private void create(String email, String passwordHash) {
-        if (accounts.existsByEmail(email)) {
+        Optional<UserAccount> existing = accounts.findByEmail(email);
+        if (existing.isPresent()) {
+            restartUnverified(existing.get(), passwordHash);
             return;
         }
         UserAccount account = accounts.saveAndFlush(new UserAccount(email, Set.of(Role.USER)));
         credentials.save(new Credential(account.getId(), passwordHash));
+        issueVerification(account);
+    }
+
+    /**
+     * Someone registering an address that is still unverified replaces the earlier password and gets a fresh link.
+     * Without this, anyone could pre-register another person's address with a password only they know, and keep
+     * that account once the real owner verified it. A verified account is left untouched.
+     */
+    private void restartUnverified(UserAccount account, String passwordHash) {
+        if (account.getEmailVerifiedAt() != null) {
+            return;
+        }
+        credentials.findById(account.getId()).ifPresent(credential -> {
+            credential.setPasswordHash(passwordHash);
+            credentials.save(credential);
+        });
+        tokens.deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
         issueVerification(account);
     }
 

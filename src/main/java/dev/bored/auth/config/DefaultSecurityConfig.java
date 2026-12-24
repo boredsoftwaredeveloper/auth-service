@@ -1,6 +1,7 @@
 package dev.bored.auth.config;
 
 import dev.bored.auth.security.CsrfCookieFilter;
+import dev.bored.auth.security.EmailNotVerifiedException;
 import dev.bored.auth.security.SpaCsrfCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -36,7 +37,10 @@ public class DefaultSecurityConfig {
                 .formLogin(login -> login
                         .loginPage(loginPage)
                         .loginProcessingUrl("/login")
-                        .failureUrl(loginPage + "?error"))
+                        // A redirect only: nothing about the failure is stored in a session, and the reason is
+                        // limited to what the user may learn after a correct password.
+                        .failureHandler((request, response, exception) -> response.sendRedirect(
+                                loginPage + (exception instanceof EmailNotVerifiedException ? "?error=unverified" : "?error"))))
                 .csrf(new SpaCsrfCustomizer(properties.cookieDomain()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(

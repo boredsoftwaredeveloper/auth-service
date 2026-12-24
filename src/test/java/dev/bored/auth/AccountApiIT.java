@@ -104,10 +104,11 @@ class AccountApiIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void registeringAnExistingAddressLooksTheSameAndChangesNothing() throws Exception {
+    void registeringAVerifiedAddressLooksTheSameAndChangesNothing() throws Exception {
         String email = newEmail();
         register(email, PASSWORD);
-        awaitLink(email);
+        String token = RecordingEmailSender.tokenOf(awaitLink(email));
+        mockMvc.perform(json(post("/api/verify-email"), "{\"token\":\"" + token + "\"}")).andExpect(status().isNoContent());
         UserAccount first = accounts.findByEmail(email).orElseThrow();
         String hashBefore = credentials.findById(first.getId()).orElseThrow().getPasswordHash();
 
@@ -116,6 +117,24 @@ class AccountApiIT extends AbstractIntegrationTest {
         assertNoFurtherEmail(email, 1);
         assertThat(credentials.findById(first.getId()).orElseThrow().getPasswordHash()).isEqualTo(hashBefore);
         assertThat(accounts.findByEmail(email).orElseThrow().getId()).isEqualTo(first.getId());
+    }
+
+    @Test
+    void registeringAnUnverifiedAddressAgainReplacesThePasswordAndTheLink() throws Exception {
+        String email = newEmail();
+        register(email, PASSWORD);
+        String oldToken = RecordingEmailSender.tokenOf(awaitLink(email));
+        UserAccount first = accounts.findByEmail(email).orElseThrow();
+        String hashBefore = credentials.findById(first.getId()).orElseThrow().getPasswordHash();
+
+        register(email, "Another-passw0rd!!");
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> emails.sentTo(email).size() == 2);
+        String newToken = RecordingEmailSender.tokenOf(emails.lastLinkFor(email).orElseThrow());
+        assertThat(credentials.findById(first.getId()).orElseThrow().getPasswordHash()).isNotEqualTo(hashBefore);
+        assertThat(accounts.findByEmail(email).orElseThrow().getId()).isEqualTo(first.getId());
+        mockMvc.perform(json(post("/api/verify-email"), "{\"token\":\"" + oldToken + "\"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(json(post("/api/verify-email"), "{\"token\":\"" + newToken + "\"}")).andExpect(status().isNoContent());
     }
 
     @Test

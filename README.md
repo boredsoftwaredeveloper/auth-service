@@ -43,7 +43,10 @@ JSON under `/api`, public, CORS-enabled for the app origin, and protected by the
 | `POST /api/verify-email/resend` `{email}` | 202, always |
 
 Five wrong passwords lock an account for 15 minutes (`bored.auth.accounts.*`); the counters are updated under a row lock, so
-parallel attempts are all counted. New accounts can sign in before verifying; the `email_verified` claim carries the state.
+parallel attempts are all counted. Accounts cannot sign in until the email address is verified: the check runs only after
+a correct password, so a wrong password gets the same generic error as an unknown address, and a correct one is sent
+to `/login?error=unverified`. Registering an address that is still unverified replaces the earlier password and sends
+a fresh link, so nobody can pre-register someone else's address and keep the account.
 
 Verification emails are sent asynchronously after the transaction commits (Spring `@TransactionalEventListener` +
 `@Async`), so mail latency cannot reveal whether an address is new, and a delivery failure never fails the request.

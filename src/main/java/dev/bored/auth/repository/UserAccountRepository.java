@@ -18,8 +18,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     Optional<UserAccount> findByEmail(String email);
 
-    boolean existsByEmail(String email);
-
     /** Row-locking lookups for the sign-in counters, so parallel attempts are applied one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<UserAccount> findWithLockByEmail(String email);
