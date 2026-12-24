@@ -42,6 +42,9 @@ public class DefaultSecurityConfig {
                 .formLogin(login -> login
                         .loginPage(loginPage)
                         .loginProcessingUrl("/login")
+                        // After a direct sign-in (no saved authorize request) go to the site instead of a path on
+                        // this host; a saved OAuth request still takes priority (alwaysUse = false).
+                        .defaultSuccessUrl(properties.frontendUrl(), false)
                         // A redirect only: nothing about the failure is stored in a session, and the reason is
                         // limited to what the user may learn after a correct password.
                         .failureHandler((request, response, exception) -> response.sendRedirect(
