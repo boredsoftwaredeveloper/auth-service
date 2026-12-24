@@ -1,17 +1,19 @@
 package dev.bored.auth.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Placeholder sender: writes the link to the log instead of sending mail. The link is a secret, so this is only
- * acceptable until a mail provider is wired in; the recipient is deliberately not logged.
+ * Placeholder sender used when no mail provider is enabled (local runs): writes the link to the log instead of
+ * sending mail. The link is a secret, so the recipient is deliberately not logged.
  *
  * @author Bored Software Developer
  * @since 2026-12-24
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "bored.auth.mail.enabled", havingValue = "false", matchIfMissing = true)
 public class LoggingEmailSender implements EmailSender {
 
     @Override
