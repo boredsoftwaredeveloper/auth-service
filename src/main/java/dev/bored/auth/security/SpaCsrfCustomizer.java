@@ -1,6 +1,5 @@
 package dev.bored.auth.security;
 
-import dev.bored.common.util.StringUtils;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -8,39 +7,37 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 /**
- * CSRF setup for a login page hosted in a separate Angular app: the token lives in a cookie that JavaScript can
- * read ({@code XSRF-TOKEN}), scoped to the parent domain so the app and the auth host both see it, and the form
- * echoes it back as {@code _csrf}. The plain (non-XOR) request handler is used because the raw cookie value is
- * what the form sends.
+ * Double-submit CSRF protection for a login page and account API that live on a different host than the Angular
+ * app (same site, different origin).
+ * <p>
+ * The cookie is host-only (no {@code Domain}), {@code Path=/}, {@code Secure}, {@code HttpOnly} and carries the
+ * {@code __Host-} prefix, so a browser refuses to let a sibling subdomain set or overwrite it, which a
+ * parent-domain cookie cannot prevent. JavaScript never reads the cookie: the app gets the token value from
+ * {@code GET /api/csrf} and sends it back in a header or in the {@code _csrf} form field, while the browser
+ * attaches the cookie itself. The plain (non-XOR) request handler is used because the raw value is what is sent.
+ * </p>
  *
  * @author Bored Software Developer
  * @since 2026-12-24
  */
 public class SpaCsrfCustomizer implements Customizer<CsrfConfigurer<HttpSecurity>> {
 
-    private final String cookieDomain;
+    private final String cookieName;
 
-    public SpaCsrfCustomizer(String cookieDomain) {
-        this.cookieDomain = cookieDomain;
+    public SpaCsrfCustomizer(String cookieName) {
+        this.cookieName = cookieName;
     }
 
     @Override
     public void customize(CsrfConfigurer<HttpSecurity> csrf) {
-        csrf.csrfTokenRepository(cookieRepository(cookieDomain))
+        csrf.csrfTokenRepository(cookieRepository(cookieName))
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler());
     }
 
-    static CookieCsrfTokenRepository cookieRepository(String cookieDomain) {
-        // Tomcat rejects a cookie domain with a leading dot, which would fail every request through the filter.
-        // Browsers treat "example.com" as covering its subdomains, so the dot adds nothing.
-        String domain = StringUtils.isBlank(cookieDomain) ? null : cookieDomain.trim().replaceFirst("^\\.+", "");
-        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        repository.setCookieCustomizer(cookie -> {
-            cookie.sameSite("Lax");
-            if (StringUtils.isNotBlank(domain)) {
-                cookie.domain(domain);
-            }
-        });
+    static CookieCsrfTokenRepository cookieRepository(String cookieName) {
+        CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
+        repository.setCookieName(cookieName);
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Lax").path("/"));
         return repository;
     }
 }

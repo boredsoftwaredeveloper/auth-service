@@ -338,7 +338,7 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
 
     private String xsrf() {
         List<HttpCookie> all = cookies.getCookieStore().getCookies();
-        return all.stream().filter(cookie -> cookie.getName().equals("XSRF-TOKEN")).map(HttpCookie::getValue).findFirst().orElse(null);
+        return all.stream().filter(cookie -> cookie.getName().equals("__Host-XSRF-TOKEN")).map(HttpCookie::getValue).findFirst().orElse(null);
     }
 
     private static String location(HttpResponse<?> response) {

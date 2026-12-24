@@ -41,7 +41,7 @@ public class AuthorizationServerConfig {
         http.securityMatcher(authorizationServer.getEndpointsMatcher())
                 .with(authorizationServer, configurer -> configurer.oidc(Customizer.withDefaults()))
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
-                .csrf(new SpaCsrfCustomizer(properties.cookieDomain()))
+                .csrf(new SpaCsrfCustomizer(properties.csrfCookieName()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                         new LoginUrlAuthenticationEntryPoint(properties.frontendUrl() + "/login"),
