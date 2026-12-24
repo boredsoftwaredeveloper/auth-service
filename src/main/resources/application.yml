@@ -6,9 +6,10 @@ spring:
     timeout-per-shutdown-phase: 30s
 
   # Identity data lives in the non-exposed `iam` schema of the Supabase Postgres, reached through the pooler in
-  # session mode (port 5432) as the dedicated auth_svc role.
+  # session mode (port 5432) as the dedicated auth_svc role. The connection verifies the server certificate and host
+  # name against the bundled Supabase root CA; use DB_SSL_MODE=disable for a local Postgres without TLS.
   datasource:
-    url: jdbc:postgresql://${SUPABASE_DB_HOST:localhost}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=${DB_SSL_MODE:require}
+    url: jdbc:postgresql://${SUPABASE_DB_HOST:localhost}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=${DB_SSL_MODE:verify-full}&sslrootcert=${DB_SSL_ROOT_CERT:certs/supabase-ca.crt}
     username: ${AUTH_DB_USER:auth_svc}
     password: ${AUTH_DB_PASSWORD:}
     hikari:
@@ -47,6 +48,9 @@ spring:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
       mail.smtp.starttls.required: true
+      # Without these Jakarta Mail accepts any certificate, so the SMTP key could be sent to an impostor.
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.ssl.protocols: TLSv1.2 TLSv1.3
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000

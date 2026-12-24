@@ -24,6 +24,7 @@ phases.
 | `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
 | `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
+| `DB_SSL_MODE`, `DB_SSL_ROOT_CERT` | Default `verify-full` against the bundled Supabase root CA (`certs/supabase-ca.crt`); `SPRING_PROFILES_ACTIVE=local` switches to `sslmode=disable` for a local Postgres |
 | `MAIL_ENABLED`, `MAIL_FROM` | Send real email through Brevo; `MAIL_FROM` must be on a domain authenticated in Brevo (default `no-reply@boredsoftwaredeveloper.xyz`) |
 | `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP login and key (`smtp-relay.brevo.com:587`, STARTTLS) |
 
@@ -47,7 +48,8 @@ parallel attempts are all counted. New accounts can sign in before verifying; th
 Verification emails are sent asynchronously after the transaction commits (Spring `@TransactionalEventListener` +
 `@Async`), so mail latency cannot reveal whether an address is new, and a delivery failure never fails the request.
 With `MAIL_ENABLED=true` they go out through Brevo's SMTP relay using Spring's `JavaMailSender`; otherwise
-`LoggingEmailSender` only writes the link to the log (local runs).
+`LoggingEmailSender` only writes the link to the log at DEBUG level (local profile), so it never reaches production logs.
+The SMTP connection verifies the relay's certificate and host name.
 
 ## Run
 
