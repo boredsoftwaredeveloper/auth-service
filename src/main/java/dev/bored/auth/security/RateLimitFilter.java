@@ -31,12 +31,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record Rule(String id, String path, int limit, Duration window) {
     }
 
-    private final SlidingWindowRateLimiter limiter;
+    private final RateLimiter limiter;
     private final int trustedProxyHops;
     private final String loginPage;
     private final List<Rule> rules;
 
-    public RateLimitFilter(SlidingWindowRateLimiter limiter, AuthProperties properties) {
+    public RateLimitFilter(RateLimiter limiter, AuthProperties properties) {
         AuthProperties.RateLimit limits = properties.rateLimit();
         this.limiter = limiter;
         this.trustedProxyHops = limits.trustedProxyHops();
@@ -64,7 +64,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Rule rule = ruleFor(request).orElseThrow();
-        SlidingWindowRateLimiter.Decision decision = limiter.tryAcquire(
+        RateLimiter.Decision decision = limiter.tryAcquire(
                 rule.id() + ":" + ClientIp.resolve(request, trustedProxyHops), rule.limit(), rule.window());
         if (decision.allowed()) {
             chain.doFilter(request, response);

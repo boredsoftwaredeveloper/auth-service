@@ -57,11 +57,20 @@ The SMTP connection verifies the relay's certificate and host name.
 
 ### Rate limits
 
-Per caller address, in memory per instance (`bored.auth.rate-limit.*`): `POST /login` 10 per minute, `/api/register` 5 per
+Per caller address (`bored.auth.rate-limit.*`): `POST /login` 10 per minute, `/api/register` 5 per
 hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour. A blocked login post is redirected to
 `/login?error=throttled`; the JSON endpoints answer `429` with `Retry-After`. The filter runs before the CSRF and origin
 checks. Each account also receives at most 3 follow-up verification emails per hour (resends and re-registrations),
 so nobody can mail-bomb an address or use up the daily Brevo quota.
+
+Counts are kept in two tiers (`TieredRateLimiter`). Each instance counts in memory first; an instance never counts more
+than all instances together, so a local refusal is always correct and costs no Redis call. Requests that pass go on to
+the shared Redis count (`RedisRateLimiter`, one atomic Lua script per call), so all Cloud Run instances see one number
+and deploys no longer reset it. Redis is used only when `REDIS_HOST` is set and `SPRING_AUTOCONFIGURE_EXCLUDE` is empty
+(Cloud Run sets both, plus `REDIS_PORT`, `REDIS_SSL_ENABLED` and the `REDIS_PASSWORD` secret); otherwise it is memory only.
+Redis holds nothing but these counters, under hashed keys `rl:<rule>:<hash of the caller>` that expire with their window.
+If Redis is slow (300 ms timeout) or down, the instance's own limits apply and Redis is skipped for 30 seconds, so
+limits degrade to per-instance and never to "none".
 
 The caller address is the **last** `X-Forwarded-For` entry (the one Cloud Run's front end appended; earlier entries are
 client-controlled), counted with `trusted-proxy-hops` (1). Spring's forwarded-header filter would strip that header

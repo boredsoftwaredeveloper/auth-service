@@ -4,7 +4,7 @@ import dev.bored.auth.security.CsrfCookieFilter;
 import dev.bored.auth.security.EmailNotVerifiedException;
 import dev.bored.auth.security.OriginCheckFilter;
 import dev.bored.auth.security.RateLimitFilter;
-import dev.bored.auth.security.SlidingWindowRateLimiter;
+import dev.bored.auth.security.RateLimiter;
 import dev.bored.auth.security.SpaCsrfCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -32,7 +32,7 @@ public class DefaultSecurityConfig {
     @Bean
     @Order(2)
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, AuthProperties properties,
-                                                          SlidingWindowRateLimiter rateLimiter) throws Exception {
+                                                          RateLimiter rateLimiter) throws Exception {
         String loginPage = properties.frontendUrl() + "/login";
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()

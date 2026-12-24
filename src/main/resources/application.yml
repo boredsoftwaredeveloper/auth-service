@@ -5,6 +5,24 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+  # Redis holds only the shared rate-limit counters. With REDIS_HOST unset, Spring Boot's Redis auto-configuration is
+  # excluded and the limiter counts in this instance's memory; in Cloud Run SPRING_AUTOCONFIGURE_EXCLUDE is set to an
+  # empty value to switch it on. Short timeouts: a slow Redis must never hold up a login (the limiter then falls back
+  # to per-instance counts).
+  autoconfigure:
+    exclude: ${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:false}
+      connect-timeout: 1s
+      timeout: 300ms
+      repositories:
+        enabled: false
+
   # Identity data lives in the non-exposed `iam` schema of the Supabase Postgres, reached through the pooler in
   # session mode (port 5432) as the dedicated auth_svc role. The connection verifies the server certificate and host
   # name against the bundled Supabase root CA; use DB_SSL_MODE=disable for a local Postgres without TLS.

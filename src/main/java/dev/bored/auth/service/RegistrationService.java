@@ -9,7 +9,7 @@ import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
-import dev.bored.auth.security.SlidingWindowRateLimiter;
+import dev.bored.auth.security.RateLimiter;
 import dev.bored.auth.security.Tokens;
 import dev.bored.common.exception.GenericException;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +54,7 @@ public class RegistrationService {
     private final AuthProperties properties;
     private final Clock clock;
     private final TransactionTemplate transactions;
-    private final SlidingWindowRateLimiter rateLimiter;
+    private final RateLimiter rateLimiter;
 
     public void register(String rawEmail, String password) {
         String email = normalize(rawEmail);
