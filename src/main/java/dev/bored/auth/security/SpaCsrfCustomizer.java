@@ -31,11 +31,14 @@ public class SpaCsrfCustomizer implements Customizer<CsrfConfigurer<HttpSecurity
     }
 
     static CookieCsrfTokenRepository cookieRepository(String cookieDomain) {
+        // Tomcat rejects a cookie domain with a leading dot, which would fail every request through the filter.
+        // Browsers treat "example.com" as covering its subdomains, so the dot adds nothing.
+        String domain = StringUtils.isBlank(cookieDomain) ? null : cookieDomain.trim().replaceFirst("^\\.+", "");
         CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         repository.setCookieCustomizer(cookie -> {
             cookie.sameSite("Lax");
-            if (StringUtils.isNotBlank(cookieDomain)) {
-                cookie.domain(cookieDomain);
+            if (StringUtils.isNotBlank(domain)) {
+                cookie.domain(domain);
             }
         });
         return repository;
