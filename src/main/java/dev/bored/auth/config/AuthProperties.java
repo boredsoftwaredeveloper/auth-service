@@ -4,7 +4,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
+
+import java.time.Duration;
 
 /**
  * Deployment-specific settings. Everything that differs per environment or domain comes from here so a domain
@@ -16,6 +19,7 @@ import org.springframework.validation.annotation.Validated;
  * @param cookieDomain   parent domain for the CSRF cookie so the Angular app can read it; blank for local runs
  * @param client         the registered {@code bored-web} client
  * @param keys           token signing keys
+ * @param accounts       login lockout and email-token policy
  * @author Bored Software Developer
  * @since 2026-12-24
  */
@@ -27,7 +31,8 @@ public record AuthProperties(
         @NotBlank String gatewayBaseUrl,
         String cookieDomain,
         @Valid @NotNull Client client,
-        @Valid @NotNull Keys keys) {
+        @Valid @NotNull Keys keys,
+        @DefaultValue Accounts accounts) {
 
     /**
      * @param id     OAuth2 client id
@@ -41,5 +46,15 @@ public record AuthProperties(
      * @param previous optional PEM of the key being rotated out; still published so live tokens keep verifying
      */
     public record Keys(@NotBlank String current, String previous) {
+    }
+
+    /**
+     * @param maxFailedLogins wrong passwords before the account is locked
+     * @param lockDuration    how long a lock lasts
+     * @param verificationTtl how long an email verification link stays valid
+     */
+    public record Accounts(@DefaultValue("5") int maxFailedLogins,
+                           @DefaultValue("15m") Duration lockDuration,
+                           @DefaultValue("24h") Duration verificationTtl) {
     }
 }

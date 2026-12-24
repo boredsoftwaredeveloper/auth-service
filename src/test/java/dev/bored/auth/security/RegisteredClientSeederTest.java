@@ -35,7 +35,7 @@ class RegisteredClientSeederTest {
     void setUp() {
         AuthProperties properties = new AuthProperties("https://auth.test.example", "https://app.test.example",
                 "https://api.test.example", "", new AuthProperties.Client("bored-web", "plain-secret"),
-                new AuthProperties.Keys("pem", null));
+                new AuthProperties.Keys("pem", null), new AuthProperties.Accounts(5, Duration.ofMinutes(15), Duration.ofHours(24)));
         when(encoder.encode("plain-secret")).thenReturn("{enc}hashed");
         seeder = new RegisteredClientSeeder(repository, encoder, properties);
     }

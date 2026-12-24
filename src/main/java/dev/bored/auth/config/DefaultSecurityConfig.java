@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -29,7 +30,9 @@ public class DefaultSecurityConfig {
         String loginPage = properties.frontendUrl() + "/login";
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/api/csrf", "/api/register", "/api/verify-email", "/api/verify-email/resend").permitAll()
                         .anyRequest().authenticated())
+                .cors(Customizer.withDefaults())
                 .formLogin(login -> login
                         .loginPage(loginPage)
                         .loginProcessingUrl("/login")

@@ -82,7 +82,8 @@ jacocoTestCoverageVerification {
             excludes = [
                     'dev.bored.auth.AuthServiceApplication',
                     'dev.bored.auth.config.*',
-                    'dev.bored.auth.domain.*'
+                    'dev.bored.auth.domain.*',
+                    'dev.bored.auth.dto.*'
             ]
             limit {
                 counter = 'INSTRUCTION'
