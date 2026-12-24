@@ -13,8 +13,11 @@ import dev.bored.auth.domain.AccountStatus;
 import dev.bored.auth.domain.Credential;
 import dev.bored.auth.domain.Role;
 import dev.bored.auth.domain.UserAccount;
+import dev.bored.auth.repository.ConsumedRefreshTokenRepository;
 import dev.bored.auth.repository.CredentialRepository;
+import dev.bored.auth.repository.RevokedSessionRepository;
 import dev.bored.auth.repository.UserAccountRepository;
+import dev.bored.auth.security.Tokens;
 import dev.bored.auth.support.AbstractIntegrationTest;
 import java.net.CookieManager;
 import java.net.HttpCookie;
@@ -58,6 +61,10 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
     private CredentialRepository credentials;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private ConsumedRefreshTokenRepository consumedTokens;
+    @Autowired
+    private RevokedSessionRepository revokedSessions;
 
     private CookieManager cookies;
     private HttpClient http;
@@ -119,6 +126,50 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
         HttpResponse<String> replay = tokenRequest("refresh_token", Map.of("refresh_token", oldRefresh));
         assertThat(replay.statusCode()).isEqualTo(400);
         assertThat(JSON.readTree(replay.body()).get("error").asText()).isEqualTo("invalid_grant");
+    }
+
+    @Test
+    void aReplayInsideTheGraceWindowIsRefusedButTheSessionKeepsWorking() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
+        JsonNode first = exchange("authorization_code",
+                Map.of("code", authorizeAndLogin(user.getEmail()), "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
+        String oldRefresh = first.get("refresh_token").asText();
+        JsonNode second = exchange("refresh_token", Map.of("refresh_token", oldRefresh));
+
+        HttpResponse<String> replay = tokenRequest("refresh_token", Map.of("refresh_token", oldRefresh));
+
+        assertThat(replay.statusCode()).isEqualTo(400);
+        assertThat(exchange("refresh_token", Map.of("refresh_token", second.get("refresh_token").asText())).get("access_token")).isNotNull();
+    }
+
+    @Test
+    void aReplayAfterTheGraceWindowRevokesTheWholeSessionAndDenylistsItsSid() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
+        JsonNode first = exchange("authorization_code",
+                Map.of("code", authorizeAndLogin(user.getEmail()), "redirect_uri", REDIRECT_URI, "code_verifier", verifier));
+        String oldRefresh = first.get("refresh_token").asText();
+        JsonNode second = exchange("refresh_token", Map.of("refresh_token", oldRefresh));
+        String sid = SignedJWT.parse(second.get("access_token").asText()).getJWTClaimsSet().getStringClaim("sid");
+        var record = consumedTokens.findById(Tokens.sha256Hex(oldRefresh)).orElseThrow();
+        record.setConsumedAt(Instant.now().minusSeconds(60));
+        consumedTokens.save(record);
+
+        HttpResponse<String> replay = tokenRequest("refresh_token", Map.of("refresh_token", oldRefresh));
+
+        assertThat(replay.statusCode()).isEqualTo(400);
+        HttpResponse<String> newOne = tokenRequest("refresh_token", Map.of("refresh_token", second.get("refresh_token").asText()));
+        assertThat(newOne.statusCode()).as("the thief's and the owner's refresh tokens are both dead").isEqualTo(400);
+        assertThat(revokedSessions.existsById(sid)).isTrue();
+        assertThat(JSON.readTree(getJson(base() + "/api/revoked-sessions").body()).get("sids").toString()).contains(sid);
+    }
+
+    @Test
+    void theRevokedSessionListIsPublicShortLivedAndEmptyWhenNothingIsRevoked() throws Exception {
+        HttpResponse<String> response = getJson(base() + "/api/revoked-sessions");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("max-age=5");
+        assertThat(JSON.readTree(response.body()).get("sids").isArray()).isTrue();
     }
 
     @Test

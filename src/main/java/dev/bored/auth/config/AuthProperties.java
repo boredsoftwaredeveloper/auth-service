@@ -21,6 +21,7 @@ import java.time.Duration;
  * @param keys           token signing keys
  * @param accounts       login lockout and email-token policy
  * @param rateLimit      per-caller request limits on the sign-in, sign-up and verification endpoints
+ * @param tokens         refresh-token reuse detection and session revocation timing
  * @param mail           outgoing email settings
  * @author Bored Software Developer
  * @since 2026-12-24
@@ -36,6 +37,7 @@ public record AuthProperties(
         @Valid @NotNull Keys keys,
         @DefaultValue Accounts accounts,
         @DefaultValue RateLimit rateLimit,
+        @DefaultValue Tokens tokens,
         @DefaultValue Mail mail) {
 
     /**
@@ -76,6 +78,18 @@ public record AuthProperties(
                             @DefaultValue("5") int registerPerHour,
                             @DefaultValue("5") int resendPerHour,
                             @DefaultValue("30") int verifyPerHour) {
+    }
+
+    /**
+     * @param refreshGrace         how long after a refresh token was rotated out a second use is treated as a harmless
+     *                             race (two requests refreshing at once) instead of theft
+     * @param refreshTokenLifetime how long consumed refresh-token hashes are kept (the refresh-token lifetime)
+     * @param revokedSessionTtl    how long a revoked session stays on the denylist: the access-token lifetime plus a
+     *                             little clock skew
+     */
+    public record Tokens(@DefaultValue("10s") Duration refreshGrace,
+                         @DefaultValue("31d") Duration refreshTokenLifetime,
+                         @DefaultValue("16m") Duration revokedSessionTtl) {
     }
 
     /**
