@@ -6,7 +6,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Placeholder sender used when no mail provider is enabled (local runs): writes the link to the log instead of
- * sending mail. The link is a secret, so the recipient is deliberately not logged.
+ * sending mail. The link is a secret, so the recipient is deliberately not logged and the line is DEBUG: it never
+ * appears in production (INFO) logs even if {@code MAIL_ENABLED} is accidentally unset. Locally run with the
+ * {@code local} profile (see {@code application-local.yml}) to see it.
  *
  * @author Bored Software Developer
  * @since 2026-12-24
@@ -18,6 +20,6 @@ public class LoggingEmailSender implements EmailSender {
 
     @Override
     public void sendVerification(String email, String verificationLink) {
-        log.info("Email verification link (no mail provider configured): {}", verificationLink);
+        log.debug("Email verification link (no mail provider configured): {}", verificationLink);
     }
 }
