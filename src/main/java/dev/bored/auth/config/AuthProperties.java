@@ -20,6 +20,7 @@ import java.time.Duration;
  * @param client         the registered {@code bored-web} client
  * @param keys           token signing keys
  * @param accounts       login lockout and email-token policy
+ * @param rateLimit      per-caller request limits on the sign-in, sign-up and verification endpoints
  * @param mail           outgoing email settings
  * @author Bored Software Developer
  * @since 2026-12-24
@@ -34,6 +35,7 @@ public record AuthProperties(
         @Valid @NotNull Client client,
         @Valid @NotNull Keys keys,
         @DefaultValue Accounts accounts,
+        @DefaultValue RateLimit rateLimit,
         @DefaultValue Mail mail) {
 
     /**
@@ -51,13 +53,29 @@ public record AuthProperties(
     }
 
     /**
-     * @param maxFailedLogins wrong passwords before the account is locked
-     * @param lockDuration    how long a lock lasts
-     * @param verificationTtl how long an email verification link stays valid
+     * @param maxFailedLogins          wrong passwords before the account is locked
+     * @param lockDuration             how long a lock lasts
+     * @param verificationTtl          how long an email verification link stays valid
+     * @param verificationEmailsPerHour verification emails one account can be sent per hour (counted per instance)
      */
     public record Accounts(@DefaultValue("5") int maxFailedLogins,
                            @DefaultValue("15m") Duration lockDuration,
-                           @DefaultValue("24h") Duration verificationTtl) {
+                           @DefaultValue("24h") Duration verificationTtl,
+                           @DefaultValue("3") int verificationEmailsPerHour) {
+    }
+
+    /**
+     * @param trustedProxyHops address entries to count from the right of {@code X-Forwarded-For}: 1 behind Cloud Run
+     * @param loginPerMinute   sign-in form posts per caller per minute
+     * @param registerPerHour  sign-ups per caller per hour
+     * @param resendPerHour    verification resends per caller per hour
+     * @param verifyPerHour    verification attempts per caller per hour
+     */
+    public record RateLimit(@DefaultValue("1") int trustedProxyHops,
+                            @DefaultValue("10") int loginPerMinute,
+                            @DefaultValue("5") int registerPerHour,
+                            @DefaultValue("5") int resendPerHour,
+                            @DefaultValue("30") int verifyPerHour) {
     }
 
     /**

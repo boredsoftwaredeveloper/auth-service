@@ -55,6 +55,18 @@ With `MAIL_ENABLED=true` they go out through Brevo's SMTP relay using Spring's `
 `LoggingEmailSender` only writes the link to the log at DEBUG level (local profile), so it never reaches production logs.
 The SMTP connection verifies the relay's certificate and host name.
 
+### Rate limits
+
+Per caller address, in memory per instance (`bored.auth.rate-limit.*`): `POST /login` 10 per minute, `/api/register` 5 per
+hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour. A blocked login post is redirected to
+`/login?error=throttled`; the JSON endpoints answer `429` with `Retry-After`. The filter runs before the CSRF and origin
+checks. Each account also receives at most 3 follow-up verification emails per hour (resends and re-registrations),
+so nobody can mail-bomb an address or use up the daily Brevo quota.
+
+The caller address is the **last** `X-Forwarded-For` entry (the one Cloud Run's front end appended; earlier entries are
+client-controlled), counted with `trusted-proxy-hops` (1). Spring's forwarded-header filter would strip that header
+and set the remote address from the *first* entry, so `ForwardedHeaderConfig` records the raw header first.
+
 ## Run
 
 ```bash
