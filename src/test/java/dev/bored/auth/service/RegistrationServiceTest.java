@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,7 @@ import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
+import dev.bored.auth.security.SlidingWindowRateLimiter;
 import dev.bored.auth.security.Tokens;
 import dev.bored.auth.support.TestAuthProperties;
 import dev.bored.common.exception.GenericException;
@@ -65,8 +67,9 @@ class RegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new RegistrationService(accounts, credentials, tokens, encoder, policy, events, TestAuthProperties.create(),
-                Clock.fixed(NOW, ZoneOffset.UTC), new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                clock, new TransactionTemplate(mock(PlatformTransactionManager.class)), new SlidingWindowRateLimiter(clock));
     }
 
     private UserAccount saved(String email) {
@@ -223,6 +226,34 @@ class RegistrationServiceTest {
         verify(tokens).deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
         verify(tokens).save(any(EmailToken.class));
         verify(events).publishEvent(any(VerificationEmailRequested.class));
+    }
+
+    @Test
+    void followUpEmailsToOneAccountStopAfterTheHourlyLimitWithoutRevokingTheCurrentLink() {
+        UserAccount account = saved("owner@test.example");
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.of(account));
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            service.resendVerification("owner@test.example");
+        }
+
+        verify(events, times(3)).publishEvent(any(VerificationEmailRequested.class));
+        verify(tokens, times(3)).deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
+    }
+
+    @Test
+    void reRegisteringAnUnverifiedAddressSharesTheSameEmailLimit() {
+        UserAccount unverified = saved("owner@test.example");
+        when(encoder.encode(PASSWORD)).thenReturn("{enc}new");
+        when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.of(unverified));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            service.resendVerification("owner@test.example");
+        }
+
+        service.register("owner@test.example", PASSWORD);
+
+        verifyNoInteractions(credentials);
+        verify(events, times(3)).publishEvent(any(VerificationEmailRequested.class));
     }
 
     @Test

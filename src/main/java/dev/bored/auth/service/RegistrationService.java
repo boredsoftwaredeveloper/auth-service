@@ -9,6 +9,7 @@ import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
+import dev.bored.auth.security.SlidingWindowRateLimiter;
 import dev.bored.auth.security.Tokens;
 import dev.bored.common.exception.GenericException;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -52,6 +54,7 @@ public class RegistrationService {
     private final AuthProperties properties;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final SlidingWindowRateLimiter rateLimiter;
 
     public void register(String rawEmail, String password) {
         String email = normalize(rawEmail);
@@ -80,11 +83,12 @@ public class RegistrationService {
         });
     }
 
-    /** Sends a fresh link to an unverified account; silent for unknown or already verified addresses. */
+    /** Sends a fresh link to an unverified account; silent for unknown, verified or over-limit addresses. */
     @Transactional
     public void resendVerification(String rawEmail) {
         accounts.findByEmail(normalize(rawEmail))
                 .filter(account -> account.getEmailVerifiedAt() == null)
+                .filter(this::mayEmail)
                 .ifPresent(account -> {
                     tokens.deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
                     issueVerification(account);
@@ -108,7 +112,7 @@ public class RegistrationService {
      * that account once the real owner verified it. A verified account is left untouched.
      */
     private void restartUnverified(UserAccount account, String passwordHash) {
-        if (account.getEmailVerifiedAt() != null) {
+        if (account.getEmailVerifiedAt() != null || !mayEmail(account)) {
             return;
         }
         credentials.findById(account.getId()).ifPresent(credential -> {
@@ -117,6 +121,20 @@ public class RegistrationService {
         });
         tokens.deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
         issueVerification(account);
+    }
+
+    /**
+     * Caps the follow-up emails (resends and re-registrations; the first email after sign-up is not counted) one
+     * account can be sent per hour, so nobody can mail-bomb an address or burn the daily Brevo quota. Counted per
+     * instance, and keyed by account id so no address is held in memory.
+     */
+    private boolean mayEmail(UserAccount account) {
+        boolean allowed = rateLimiter.tryAcquire("verification-mail:" + account.getId(),
+                properties.accounts().verificationEmailsPerHour(), Duration.ofHours(1)).allowed();
+        if (!allowed) {
+            log.warn("Verification email limit reached for account {}", account.getId());
+        }
+        return allowed;
     }
 
     private void issueVerification(UserAccount account) {
