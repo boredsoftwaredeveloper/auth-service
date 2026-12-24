@@ -188,6 +188,44 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
         assertThat(location(response)).contains("error=invalid_request");
     }
 
+    @Test
+    void fiveWrongPasswordsLockTheAccountEvenAgainstTheRightPasswordUntilTheLockExpires() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        startAuthorization();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            HttpResponse<String> rejected = postLogin(user.getEmail(), "wrong-password-" + attempt, xsrf());
+            assertThat(location(rejected)).isEqualTo(FRONTEND_URL + "/login?error");
+        }
+
+        UserAccount locked = accounts.findByEmail(user.getEmail()).orElseThrow();
+        assertThat(locked.getLockedUntil()).isAfter(Instant.now());
+        assertThat(locked.getFailedLoginCount()).isZero();
+        assertThat(location(postLogin(user.getEmail(), PASSWORD, xsrf()))).isEqualTo(FRONTEND_URL + "/login?error");
+
+        locked.setLockedUntil(Instant.now().minusSeconds(1));
+        accounts.save(locked);
+        HttpResponse<String> accepted = postLogin(user.getEmail(), PASSWORD, xsrf());
+
+        assertThat(location(accepted)).startsWith(base() + "/oauth2/authorize");
+        UserAccount after = accounts.findByEmail(user.getEmail()).orElseThrow();
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getLastLoginAt()).isNotNull();
+    }
+
+    @Test
+    void aSuccessfulLoginClearsEarlierFailures() throws Exception {
+        UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, null);
+        startAuthorization();
+        postLogin(user.getEmail(), "wrong-password-1", xsrf());
+        postLogin(user.getEmail(), "wrong-password-2", xsrf());
+        assertThat(accounts.findByEmail(user.getEmail()).orElseThrow().getFailedLoginCount()).isEqualTo(2);
+
+        postLogin(user.getEmail(), PASSWORD, xsrf());
+
+        assertThat(accounts.findByEmail(user.getEmail()).orElseThrow().getFailedLoginCount()).isZero();
+    }
+
     private String base() {
         return "http://localhost:" + port;
     }

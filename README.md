@@ -9,8 +9,9 @@ There is no server-rendered UI. The login screen is an Angular route (`/login`) 
 `XSRF-TOKEN` cookie, and Spring then continues the saved authorize request. The app, the gateway and this service must
 share one registrable domain (cookie scope), so a domain move changes all three together.
 
-Status: authorization server, token signing, client registration, accounts schema and login are in place. Registration,
-lockout, refresh-token reuse detection, email flows and federated login follow in later phases.
+Status: authorization server, token signing, client registration, sign-up with email verification, and account lockout
+are in place. Password reset, a real email provider, refresh-token reuse detection and federated login follow in later
+phases.
 
 ## Configuration
 
@@ -25,6 +26,22 @@ lockout, refresh-token reuse detection, email flows and federated login follow i
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
 
 Data lives in schema `iam` (not exposed through the Supabase Data API). Flyway history table: `flyway_schema_history_auth`.
+
+## Account API (used by the Angular app)
+
+JSON under `/api`, public, CORS-enabled for the app origin, and protected by the cookie CSRF token (send the
+`XSRF-TOKEN` cookie value in an `X-XSRF-TOKEN` header; `GET /api/csrf` sets the cookie).
+
+| Endpoint | Result |
+|---|---|
+| `GET /api/csrf` | 204, sets the `XSRF-TOKEN` cookie |
+| `POST /api/register` `{email, password}` | 202 whether or not the address is taken (no user enumeration); 400 for invalid input, a password outside 12-128 characters, or a breached password |
+| `POST /api/verify-email` `{token}` | 204; 400 for an unknown, expired or already used link |
+| `POST /api/verify-email/resend` `{email}` | 202, always |
+
+Five wrong passwords lock an account for 15 minutes (`bored.auth.accounts.*`). New accounts can sign in before verifying;
+the `email_verified` claim carries the state. Until a mail provider is chosen, `LoggingEmailSender` writes the verification
+link to the log.
 
 ## Run
 
