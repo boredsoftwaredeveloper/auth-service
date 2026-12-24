@@ -16,7 +16,7 @@ env:
   GCP_REGION: us-central1
   AR_REPO: backend
   SERVICE_NAME: auth-service
-  RUNTIME_SA: cloud-run-runtime@boredsoftwaredev.iam.gserviceaccount.com
+  RUNTIME_SA: run-auth@boredsoftwaredev.iam.gserviceaccount.com
 
 jobs:
   build:
