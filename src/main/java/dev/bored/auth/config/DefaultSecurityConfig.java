@@ -3,6 +3,8 @@ package dev.bored.auth.config;
 import dev.bored.auth.security.CsrfCookieFilter;
 import dev.bored.auth.security.EmailNotVerifiedException;
 import dev.bored.auth.security.OriginCheckFilter;
+import dev.bored.auth.security.RateLimitFilter;
+import dev.bored.auth.security.SlidingWindowRateLimiter;
 import dev.bored.auth.security.SpaCsrfCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -29,7 +31,8 @@ public class DefaultSecurityConfig {
 
     @Bean
     @Order(2)
-    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, AuthProperties properties) throws Exception {
+    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, AuthProperties properties,
+                                                          SlidingWindowRateLimiter rateLimiter) throws Exception {
         String loginPage = properties.frontendUrl() + "/login";
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
@@ -45,6 +48,7 @@ public class DefaultSecurityConfig {
                                 loginPage + (exception instanceof EmailNotVerifiedException ? "?error=unverified" : "?error"))))
                 .csrf(new SpaCsrfCustomizer(properties.csrfCookieName()))
                 .addFilterBefore(new OriginCheckFilter(properties.frontendUrl()), CsrfFilter.class)
+                .addFilterBefore(new RateLimitFilter(rateLimiter, properties), OriginCheckFilter.class)
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(
                         csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
