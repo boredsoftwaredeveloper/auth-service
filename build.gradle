@@ -16,10 +16,23 @@ java {
 }
 
 repositories {
+    // Local first, so `./gradlew publishToMavenLocal` in common-lib is picked up instantly.
+    mavenLocal()
     mavenCentral()
+    maven {
+        name = 'GitHubPackages'
+        url = uri('https://maven.pkg.github.com/boredsoftwaredeveloper/common-lib')
+        credentials {
+            username = System.getenv('GITHUB_ACTOR') ?: findProperty('gpr.user') ?: ''
+            password = System.getenv('GITHUB_TOKEN') ?: findProperty('gpr.key') ?: ''
+        }
+    }
 }
 
 dependencies {
+    // Common library (version pinned in gradle.properties)
+    implementation "dev.bored:common-lib:${commonLibVersion}"
+
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
