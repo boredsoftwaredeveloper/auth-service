@@ -1,0 +1,45 @@
+package dev.bored.auth.config;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * Deployment-specific settings. Everything that differs per environment or domain comes from here so a domain
+ * change (for example the move to {@code .online}) is configuration only.
+ *
+ * @param issuer         public base URL of this service; the {@code iss} claim and OIDC discovery use it
+ * @param frontendUrl    base URL of the Angular app, which hosts the login screen
+ * @param gatewayBaseUrl base URL of the api-gateway, which is the OAuth2 client (BFF)
+ * @param cookieDomain   parent domain for the CSRF cookie so the Angular app can read it; blank for local runs
+ * @param client         the registered {@code bored-web} client
+ * @param keys           token signing keys
+ * @author Bored Software Developer
+ * @since 2026-12-24
+ */
+@Validated
+@ConfigurationProperties(prefix = "bored.auth")
+public record AuthProperties(
+        @NotBlank String issuer,
+        @NotBlank String frontendUrl,
+        @NotBlank String gatewayBaseUrl,
+        String cookieDomain,
+        @Valid @NotNull Client client,
+        @Valid @NotNull Keys keys) {
+
+    /**
+     * @param id     OAuth2 client id
+     * @param secret plain client secret; only ever stored hashed
+     */
+    public record Client(@NotBlank String id, @NotBlank String secret) {
+    }
+
+    /**
+     * @param current  PKCS#8 PEM of the EC P-256 key that signs new tokens
+     * @param previous optional PEM of the key being rotated out; still published so live tokens keep verifying
+     */
+    public record Keys(@NotBlank String current, String previous) {
+    }
+}
