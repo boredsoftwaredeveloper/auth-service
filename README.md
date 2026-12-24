@@ -1,16 +1,35 @@
 # auth-service
 
-Identity provider for the boredsoftwaredeveloper services. It will issue the JWTs (access and refresh tokens) that
-`api-gateway` relays and that `profile-service` and `stream-service` validate.
+Identity provider for the boredsoftwaredeveloper services: an OAuth2 / OpenID Connect authorization server built on
+Spring Authorization Server. It issues the ES256-signed JWTs (access and refresh tokens) that `api-gateway` relays and
+that `profile-service` and `stream-service` validate.
 
-Status: scaffold. It starts, exposes `/actuator/health`, and has a placeholder security config. The Spring
-Authorization Server setup, user accounts and login pages follow in later phases.
+There is no server-rendered UI. The login screen is an Angular route (`/login`) in `homepage-client`: an unauthenticated
+`/oauth2/authorize` request is redirected there, the form posts to `POST /login` here with the CSRF token from the
+`XSRF-TOKEN` cookie, and Spring then continues the saved authorize request. The app, the gateway and this service must
+share one registrable domain (cookie scope), so a domain move changes all three together.
+
+Status: authorization server, token signing, client registration, accounts schema and login are in place. Registration,
+lockout, refresh-token reuse detection, email flows and federated login follow in later phases.
+
+## Configuration
+
+| Variable | Purpose |
+|---|---|
+| `AUTH_ISSUER` | Public base URL; the `iss` claim and OIDC discovery use it |
+| `FRONTEND_URL` | Angular app base URL (hosts `/login`) |
+| `GATEWAY_BASE_URL` | api-gateway base URL; `bored-web` redirect URI is `<this>/login/oauth2/code/bored` |
+| `COOKIE_DOMAIN` | Parent domain for the `XSRF-TOKEN` cookie; blank locally |
+| `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
+| `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
+| `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
+
+Data lives in schema `iam` (not exposed through the Supabase Data API). Flyway history table: `flyway_schema_history_auth`.
 
 ## Run
 
 ```bash
-./gradlew bootRun          # http://localhost:8083/actuator/health
-./gradlew clean check      # tests + JaCoCo coverage gate (90%)
+./gradlew clean check      # tests + JaCoCo coverage gate (90%); integration tests need Docker (Testcontainers)
 ```
 
 Requires Java 21. Shared code comes from `common-lib` (GitHub Packages, version in `gradle.properties`); bump PRs are

@@ -1,0 +1,43 @@
+package dev.bored.auth.config;
+
+import dev.bored.auth.security.CsrfCookieFilter;
+import dev.bored.auth.security.SpaCsrfCustomizer;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+
+/**
+ * Everything outside the OAuth2 endpoints: health probes, and the form-login processing endpoint that the
+ * Angular login page posts to. The page itself lives in the Angular app, so the login URL, the failure URL and
+ * the CSRF cookie are all wired to it. After a successful login Spring continues the saved
+ * {@code /oauth2/authorize} request.
+ *
+ * @author Bored Software Developer
+ * @since 2026-12-24
+ */
+@Configuration
+@EnableConfigurationProperties(AuthProperties.class)
+public class DefaultSecurityConfig {
+
+    @Bean
+    @Order(2)
+    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, AuthProperties properties) throws Exception {
+        String loginPage = properties.frontendUrl() + "/login";
+        http.authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        .anyRequest().authenticated())
+                .formLogin(login -> login
+                        .loginPage(loginPage)
+                        .loginProcessingUrl("/login")
+                        .failureUrl(loginPage + "?error"))
+                .csrf(new SpaCsrfCustomizer(properties.cookieDomain()))
+                .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+                .headers(headers -> headers.contentSecurityPolicy(
+                        csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
+        return http.build();
+    }
+}

@@ -5,15 +5,61 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+  # Identity data lives in the non-exposed `iam` schema of the Supabase Postgres, reached through the pooler in
+  # session mode (port 5432) as the dedicated auth_svc role.
+  datasource:
+    url: jdbc:postgresql://${SUPABASE_DB_HOST:localhost}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=${DB_SSL_MODE:require}
+    username: ${AUTH_DB_USER:auth_svc}
+    password: ${AUTH_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 0
+      connection-init-sql: SET search_path TO iam
+
+  flyway:
+    schemas: iam
+    default-schema: iam
+    create-schemas: true
+    # Own history table: the shared database already has public.flyway_schema_history from the gateway.
+    table: flyway_schema_history_auth
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: iam
+
+  # Login state spans several requests and Cloud Run may run more than one instance, so sessions are shared.
+  session:
+    jdbc:
+      initialize-schema: never
+
 server:
   port: ${PORT:8083}
   shutdown: graceful
+  # Cloud Run terminates TLS; trust X-Forwarded-* so redirects, cookies and the issuer use https.
+  forward-headers-strategy: framework
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+bored:
+  auth:
+    issuer: ${AUTH_ISSUER:http://localhost:8083}
+    frontend-url: ${FRONTEND_URL:http://localhost:4200}
+    gateway-base-url: ${GATEWAY_BASE_URL:http://localhost:8080}
+    cookie-domain: ${COOKIE_DOMAIN:}
+    client:
+      id: bored-web
+      secret: ${BORED_WEB_CLIENT_SECRET:}
+    keys:
+      current: ${JWT_KEY_CURRENT:}
+      previous: ${JWT_KEY_PREVIOUS:}
 
 # LOG_FORMAT=ecs switches structured JSON logs on in Cloud Run; empty locally keeps logs readable.
 logging:
