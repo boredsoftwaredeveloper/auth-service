@@ -24,6 +24,8 @@ phases.
 | `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
 | `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
+| `MAIL_ENABLED`, `MAIL_FROM` | Send real email through Brevo; `MAIL_FROM` must be on a domain authenticated in Brevo (default `no-reply@boredsoftwaredeveloper.xyz`) |
+| `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP login and key (`smtp-relay.brevo.com:587`, STARTTLS) |
 
 Data lives in schema `iam` (not exposed through the Supabase Data API). Flyway history table: `flyway_schema_history_auth`.
 
@@ -39,9 +41,13 @@ JSON under `/api`, public, CORS-enabled for the app origin, and protected by the
 | `POST /api/verify-email` `{token}` | 204; 400 for an unknown, expired or already used link |
 | `POST /api/verify-email/resend` `{email}` | 202, always |
 
-Five wrong passwords lock an account for 15 minutes (`bored.auth.accounts.*`). New accounts can sign in before verifying;
-the `email_verified` claim carries the state. Until a mail provider is chosen, `LoggingEmailSender` writes the verification
-link to the log.
+Five wrong passwords lock an account for 15 minutes (`bored.auth.accounts.*`); the counters are updated under a row lock, so
+parallel attempts are all counted. New accounts can sign in before verifying; the `email_verified` claim carries the state.
+
+Verification emails are sent asynchronously after the transaction commits (Spring `@TransactionalEventListener` +
+`@Async`), so mail latency cannot reveal whether an address is new, and a delivery failure never fails the request.
+With `MAIL_ENABLED=true` they go out through Brevo's SMTP relay using Spring's `JavaMailSender`; otherwise
+`LoggingEmailSender` only writes the link to the log (local runs).
 
 ## Run
 

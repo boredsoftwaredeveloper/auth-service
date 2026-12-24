@@ -20,6 +20,7 @@ import java.time.Duration;
  * @param client         the registered {@code bored-web} client
  * @param keys           token signing keys
  * @param accounts       login lockout and email-token policy
+ * @param mail           outgoing email settings
  * @author Bored Software Developer
  * @since 2026-12-24
  */
@@ -32,7 +33,8 @@ public record AuthProperties(
         String cookieDomain,
         @Valid @NotNull Client client,
         @Valid @NotNull Keys keys,
-        @DefaultValue Accounts accounts) {
+        @DefaultValue Accounts accounts,
+        @DefaultValue Mail mail) {
 
     /**
      * @param id     OAuth2 client id
@@ -56,5 +58,15 @@ public record AuthProperties(
     public record Accounts(@DefaultValue("5") int maxFailedLogins,
                            @DefaultValue("15m") Duration lockDuration,
                            @DefaultValue("24h") Duration verificationTtl) {
+    }
+
+    /**
+     * @param enabled  send real email (Brevo SMTP); when false the link is only logged
+     * @param from     sender address; must belong to a domain authenticated in Brevo
+     * @param fromName sender display name
+     */
+    public record Mail(@DefaultValue("false") boolean enabled,
+                       @DefaultValue("no-reply@boredsoftwaredeveloper.xyz") String from,
+                       @DefaultValue("Bored Software Developer") String fromName) {
     }
 }

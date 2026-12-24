@@ -1,6 +1,6 @@
 package dev.bored.auth.security;
 
-import dev.bored.auth.config.AuthProperties;
+import dev.bored.auth.support.TestAuthProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,11 +33,8 @@ class RegisteredClientSeederTest {
 
     @BeforeEach
     void setUp() {
-        AuthProperties properties = new AuthProperties("https://auth.test.example", "https://app.test.example",
-                "https://api.test.example", "", new AuthProperties.Client("bored-web", "plain-secret"),
-                new AuthProperties.Keys("pem", null), new AuthProperties.Accounts(5, Duration.ofMinutes(15), Duration.ofHours(24)));
         when(encoder.encode("plain-secret")).thenReturn("{enc}hashed");
-        seeder = new RegisteredClientSeeder(repository, encoder, properties);
+        seeder = new RegisteredClientSeeder(repository, encoder, TestAuthProperties.create());
     }
 
     private RegisteredClient seeded() {
