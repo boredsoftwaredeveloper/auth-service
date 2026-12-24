@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import dev.bored.auth.config.AuthProperties;
 import dev.bored.auth.domain.Credential;
 import dev.bored.auth.domain.EmailToken;
 import dev.bored.auth.domain.EmailTokenPurpose;
@@ -21,6 +20,7 @@ import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
 import dev.bored.auth.security.Tokens;
+import dev.bored.auth.support.TestAuthProperties;
 import dev.bored.common.exception.GenericException;
 import java.time.Clock;
 import java.time.Duration;
@@ -35,10 +35,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class RegistrationServiceTest {
@@ -57,17 +59,14 @@ class RegistrationServiceTest {
     @Mock
     private PasswordPolicy policy;
     @Mock
-    private EmailSender emailSender;
+    private ApplicationEventPublisher events;
 
     private RegistrationService service;
 
     @BeforeEach
     void setUp() {
-        AuthProperties properties = new AuthProperties("https://auth.test.example", "https://app.test.example",
-                "https://api.test.example", "", new AuthProperties.Client("bored-web", "s"),
-                new AuthProperties.Keys("pem", null), new AuthProperties.Accounts(5, Duration.ofMinutes(15), Duration.ofHours(24)));
-        service = new RegistrationService(accounts, credentials, tokens, encoder, policy, emailSender, properties,
-                Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+        service = new RegistrationService(accounts, credentials, tokens, encoder, policy, events, TestAuthProperties.create(),
+                Clock.fixed(NOW, ZoneOffset.UTC), new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
     private UserAccount saved(String email) {
@@ -100,10 +99,12 @@ class RegistrationServiceTest {
 
         ArgumentCaptor<EmailToken> token = ArgumentCaptor.forClass(EmailToken.class);
         verify(tokens).save(token.capture());
-        ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendVerification(any(), link.capture());
-        assertThat(link.getValue()).startsWith("https://app.test.example/verify-email?token=");
-        String rawToken = link.getValue().substring(link.getValue().indexOf("token=") + 6);
+        ArgumentCaptor<VerificationEmailRequested> event = ArgumentCaptor.forClass(VerificationEmailRequested.class);
+        verify(events).publishEvent(event.capture());
+        String link = event.getValue().verificationLink();
+        assertThat(event.getValue().email()).isEqualTo("owner@test.example");
+        assertThat(link).startsWith("https://app.test.example/verify-email?token=");
+        String rawToken = link.substring(link.indexOf("token=") + 6);
         assertThat(token.getValue().getTokenHash()).isEqualTo(Tokens.sha256Hex(rawToken)).isNotEqualTo(rawToken);
         assertThat(token.getValue().getPurpose()).isEqualTo(EmailTokenPurpose.VERIFY_EMAIL);
         assertThat(token.getValue().getExpiresAt()).isEqualTo(NOW.plus(Duration.ofHours(24)));
@@ -119,7 +120,7 @@ class RegistrationServiceTest {
         verify(policy).check(PASSWORD);
         verify(encoder).encode(PASSWORD);
         verify(accounts, never()).saveAndFlush(any());
-        verifyNoInteractions(credentials, tokens, emailSender);
+        verifyNoInteractions(credentials, tokens, events);
     }
 
     @Test
@@ -128,7 +129,7 @@ class RegistrationServiceTest {
 
         assertThatThrownBy(() -> service.register("owner@test.example", "weak")).isInstanceOf(GenericException.class);
 
-        verifyNoInteractions(encoder, accounts, credentials, tokens, emailSender);
+        verifyNoInteractions(encoder, accounts, credentials, tokens, events);
     }
 
     @Test
@@ -139,7 +140,7 @@ class RegistrationServiceTest {
 
         assertThatCode(() -> service.register("owner@test.example", PASSWORD)).doesNotThrowAnyException();
 
-        verifyNoInteractions(emailSender);
+        verifyNoInteractions(events);
     }
 
     private EmailToken tokenFor(UserAccount account, EmailTokenPurpose purpose, Instant expiresAt, Instant usedAt) {
@@ -199,9 +200,9 @@ class RegistrationServiceTest {
 
         service.resendVerification(" Owner@test.example ");
 
-        verify(tokens).deleteUnused(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
+        verify(tokens).deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
         verify(tokens).save(any(EmailToken.class));
-        verify(emailSender).sendVerification(any(), any());
+        verify(events).publishEvent(any(VerificationEmailRequested.class));
     }
 
     @Test
@@ -214,6 +215,6 @@ class RegistrationServiceTest {
         service.resendVerification("owner@test.example");
         service.resendVerification("nobody@test.example");
 
-        verifyNoInteractions(tokens, emailSender);
+        verifyNoInteractions(tokens, events);
     }
 }

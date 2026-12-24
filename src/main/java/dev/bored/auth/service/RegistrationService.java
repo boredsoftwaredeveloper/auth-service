@@ -11,12 +11,13 @@ import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
 import dev.bored.auth.security.Tokens;
 import dev.bored.common.exception.GenericException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,8 +30,9 @@ import java.util.Set;
  * Sign-up and email verification.
  * <p>
  * Registration never reveals whether an address is already taken: a duplicate does the same work (policy check and
- * password hash) and returns normally without creating anything. New accounts can sign in before verifying; the
- * {@code email_verified} claim tells the resource servers.
+ * password hash) and returns normally without creating anything. The verification email is sent asynchronously
+ * after the commit, so mail latency cannot tell a new address from a taken one. New accounts can sign in before
+ * verifying; the {@code email_verified} claim tells the resource servers.
  * </p>
  *
  * @author Bored Software Developer
@@ -38,6 +40,7 @@ import java.util.Set;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class RegistrationService {
 
     private final UserAccountRepository accounts;
@@ -45,25 +48,10 @@ public class RegistrationService {
     private final EmailTokenRepository tokens;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
-    private final EmailSender emailSender;
+    private final ApplicationEventPublisher events;
     private final AuthProperties properties;
     private final Clock clock;
     private final TransactionTemplate transactions;
-
-    public RegistrationService(UserAccountRepository accounts, CredentialRepository credentials,
-                               EmailTokenRepository tokens, PasswordEncoder passwordEncoder,
-                               PasswordPolicy passwordPolicy, EmailSender emailSender, AuthProperties properties,
-                               Clock clock, PlatformTransactionManager transactionManager) {
-        this.accounts = accounts;
-        this.credentials = credentials;
-        this.tokens = tokens;
-        this.passwordEncoder = passwordEncoder;
-        this.passwordPolicy = passwordPolicy;
-        this.emailSender = emailSender;
-        this.properties = properties;
-        this.clock = clock;
-        this.transactions = new TransactionTemplate(transactionManager);
-    }
 
     public void register(String rawEmail, String password) {
         String email = normalize(rawEmail);
@@ -98,7 +86,7 @@ public class RegistrationService {
         accounts.findByEmail(normalize(rawEmail))
                 .filter(account -> account.getEmailVerifiedAt() == null)
                 .ifPresent(account -> {
-                    tokens.deleteUnused(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
+                    tokens.deleteByUserIdAndPurposeAndUsedAtIsNull(account.getId(), EmailTokenPurpose.VERIFY_EMAIL);
                     issueVerification(account);
                 });
     }
@@ -116,7 +104,8 @@ public class RegistrationService {
         String rawToken = Tokens.newToken();
         tokens.save(new EmailToken(account.getId(), EmailTokenPurpose.VERIFY_EMAIL, Tokens.sha256Hex(rawToken),
                 clock.instant().plus(properties.accounts().verificationTtl())));
-        emailSender.sendVerification(account.getEmail(), properties.frontendUrl() + "/verify-email?token=" + rawToken);
+        events.publishEvent(new VerificationEmailRequested(account.getEmail(),
+                properties.frontendUrl() + "/verify-email?token=" + rawToken));
     }
 
     private static String normalize(String email) {

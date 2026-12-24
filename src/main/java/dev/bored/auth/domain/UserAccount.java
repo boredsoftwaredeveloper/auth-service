@@ -77,4 +77,23 @@ public class UserAccount {
     void touch() {
         updatedAt = Instant.now();
     }
+
+    /**
+     * Counts a wrong password; on reaching {@code maxAttempts} the account is locked until {@code lockUntil} and
+     * the counter starts over.
+     */
+    public void registerFailedLogin(int maxAttempts, Instant lockUntil) {
+        failedLoginCount++;
+        if (failedLoginCount >= maxAttempts) {
+            lockedUntil = lockUntil;
+            failedLoginCount = 0;
+        }
+    }
+
+    /** Clears the failure counter and any lock, and records when the user last signed in. */
+    public void registerSuccessfulLogin(Instant now) {
+        failedLoginCount = 0;
+        lockedUntil = null;
+        lastLoginAt = now;
+    }
 }

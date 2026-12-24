@@ -36,6 +36,21 @@ spring:
     jdbc:
       initialize-schema: never
 
+  # Brevo SMTP relay (STARTTLS). Credentials come from BREVO_SMTP_USER / BREVO_SMTP_KEY; sending is switched on
+  # with MAIL_ENABLED=true, otherwise verification links are only logged.
+  mail:
+    host: smtp-relay.brevo.com
+    port: 587
+    username: ${BREVO_SMTP_USER:}
+    password: ${BREVO_SMTP_KEY:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
 server:
   port: ${PORT:8083}
   shutdown: graceful
@@ -47,6 +62,10 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    mail:
+      # An SMTP outage must not make the service look unhealthy to Cloud Run.
+      enabled: false
 
 bored:
   auth:
@@ -60,6 +79,9 @@ bored:
     keys:
       current: ${JWT_KEY_CURRENT:}
       previous: ${JWT_KEY_PREVIOUS:}
+    mail:
+      enabled: ${MAIL_ENABLED:false}
+      from: ${MAIL_FROM:no-reply@boredsoftwaredeveloper.xyz}
 
 # LOG_FORMAT=ecs switches structured JSON logs on in Cloud Run; empty locally keeps logs readable.
 logging:

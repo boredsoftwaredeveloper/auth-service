@@ -1,6 +1,7 @@
 package dev.bored.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,6 +17,7 @@ import dev.bored.auth.support.AbstractIntegrationTest;
 import dev.bored.auth.support.RecordingEmailSender;
 import dev.bored.auth.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +57,17 @@ class AccountApiIT extends AbstractIntegrationTest {
                 .andExpect(status().isAccepted());
     }
 
+    /** Emails are sent asynchronously after the commit, so tests wait for the link to arrive. */
+    private String awaitLink(String email) {
+        await().atMost(Duration.ofSeconds(10)).until(() -> emails.lastLinkFor(email).isPresent());
+        return emails.lastLinkFor(email).orElseThrow();
+    }
+
+    private void assertNoFurtherEmail(String email, int expectedTotal) {
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(emails.sentTo(email)).hasSize(expectedTotal));
+    }
+
     @Test
     void csrfEndpointSetsTheCookieTheAngularAppReads() throws Exception {
         Cookie cookie = mockMvc.perform(get("/api/csrf")).andExpect(status().isNoContent()).andReturn().getResponse().getCookie("XSRF-TOKEN");
@@ -73,14 +86,14 @@ class AccountApiIT extends AbstractIntegrationTest {
         assertThat(account.getRoles()).containsExactly(Role.USER);
         assertThat(account.getEmailVerifiedAt()).isNull();
         assertThat(credentials.findById(account.getId()).orElseThrow().getPasswordHash()).startsWith("{argon2@SpringSecurity_v5_8}");
-        assertThat(emails.lastLinkFor(email)).hasValueSatisfying(link -> assertThat(link).startsWith(FRONTEND_URL + "/verify-email?token="));
+        assertThat(awaitLink(email)).startsWith(FRONTEND_URL + "/verify-email?token=");
     }
 
     @Test
     void theEmailLinkVerifiesTheAddressOnceOnly() throws Exception {
         String email = newEmail();
         register(email, PASSWORD);
-        String token = RecordingEmailSender.tokenOf(emails.lastLinkFor(email).orElseThrow());
+        String token = RecordingEmailSender.tokenOf(awaitLink(email));
 
         mockMvc.perform(json(post("/api/verify-email"), "{\"token\":\"" + token + "\"}")).andExpect(status().isNoContent());
 
@@ -94,12 +107,13 @@ class AccountApiIT extends AbstractIntegrationTest {
     void registeringAnExistingAddressLooksTheSameAndChangesNothing() throws Exception {
         String email = newEmail();
         register(email, PASSWORD);
+        awaitLink(email);
         UserAccount first = accounts.findByEmail(email).orElseThrow();
         String hashBefore = credentials.findById(first.getId()).orElseThrow().getPasswordHash();
 
         register(email, "Another-passw0rd!!");
 
-        assertThat(emails.sentTo(email)).hasSize(1);
+        assertNoFurtherEmail(email, 1);
         assertThat(credentials.findById(first.getId()).orElseThrow().getPasswordHash()).isEqualTo(hashBefore);
         assertThat(accounts.findByEmail(email).orElseThrow().getId()).isEqualTo(first.getId());
     }
@@ -108,9 +122,10 @@ class AccountApiIT extends AbstractIntegrationTest {
     void resendReplacesTheLinkAndOnlyTheNewOneWorks() throws Exception {
         String email = newEmail();
         register(email, PASSWORD);
-        String oldToken = RecordingEmailSender.tokenOf(emails.lastLinkFor(email).orElseThrow());
+        String oldToken = RecordingEmailSender.tokenOf(awaitLink(email));
 
         mockMvc.perform(json(post("/api/verify-email/resend"), "{\"email\":\"" + email + "\"}")).andExpect(status().isAccepted());
+        await().atMost(Duration.ofSeconds(10)).until(() -> emails.sentTo(email).size() == 2);
         String newToken = RecordingEmailSender.tokenOf(emails.lastLinkFor(email).orElseThrow());
 
         assertThat(newToken).isNotEqualTo(oldToken);
@@ -124,7 +139,7 @@ class AccountApiIT extends AbstractIntegrationTest {
 
         mockMvc.perform(json(post("/api/verify-email/resend"), "{\"email\":\"" + email + "\"}")).andExpect(status().isAccepted());
 
-        assertThat(emails.sentTo(email)).isEmpty();
+        assertNoFurtherEmail(email, 0);
     }
 
     @Test
