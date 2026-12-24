@@ -43,7 +43,7 @@ class CsrfCookieSupportTest {
     }
 
     @Test
-    void cookieIsReadableByScriptsScopedToTheParentDomainAndLax() {
+    void cookieIsReadableByScriptsScopedToTheParentDomainWithoutALeadingDotAndLax() {
         CookieCsrfTokenRepository repository = SpaCsrfCustomizer.cookieRepository(".example.test");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -51,9 +51,19 @@ class CsrfCookieSupportTest {
 
         Cookie cookie = response.getCookie("XSRF-TOKEN");
         assertThat(cookie.getValue()).isEqualTo("abc");
-        assertThat(cookie.getDomain()).isEqualTo(".example.test");
+        assertThat(cookie.getDomain()).isEqualTo("example.test");
         assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
         assertThat(cookie.isHttpOnly()).isFalse();
+    }
+
+    @Test
+    void aDomainWithoutALeadingDotIsUsedAsIs() {
+        CookieCsrfTokenRepository repository = SpaCsrfCustomizer.cookieRepository("example.test");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        repository.saveToken(new DefaultCsrfToken("X-XSRF-TOKEN", "_csrf", "abc"), new MockHttpServletRequest(), response);
+
+        assertThat(response.getCookie("XSRF-TOKEN").getDomain()).isEqualTo("example.test");
     }
 
     @Test

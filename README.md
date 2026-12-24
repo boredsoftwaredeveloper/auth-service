@@ -20,7 +20,7 @@ phases.
 | `AUTH_ISSUER` | Public base URL; the `iss` claim and OIDC discovery use it |
 | `FRONTEND_URL` | Angular app base URL (hosts `/login`) |
 | `GATEWAY_BASE_URL` | api-gateway base URL; `bored-web` redirect URI is `<this>/login/oauth2/code/bored` |
-| `COOKIE_DOMAIN` | Parent domain for the `XSRF-TOKEN` cookie; blank locally |
+| `COOKIE_DOMAIN` | Parent domain for the `XSRF-TOKEN` cookie, e.g. `boredsoftwaredeveloper.xyz` (a leading dot is stripped: Tomcat rejects it); blank locally |
 | `JWT_KEY_CURRENT` / `JWT_KEY_PREVIOUS` | PKCS#8 PEM of the EC P-256 signing key (previous only during a rotation) |
 | `BORED_WEB_CLIENT_SECRET` | Secret of the `bored-web` client; stored hashed |
 | `SUPABASE_DB_HOST`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | Postgres access as the dedicated `auth_svc` role, schema `iam` |
