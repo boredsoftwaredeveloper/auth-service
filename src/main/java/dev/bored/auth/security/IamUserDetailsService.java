@@ -5,6 +5,7 @@ import dev.bored.auth.domain.Credential;
 import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.UserAccountRepository;
+import dev.bored.auth.service.PasswordEpochs;
 import dev.bored.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
@@ -43,6 +44,7 @@ public class IamUserDetailsService implements UserDetailsService, UserDetailsPas
     private final UserAccountRepository accounts;
     private final CredentialRepository credentials;
     private final Clock clock;
+    private final PasswordEpochs epochs;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,6 +56,8 @@ public class IamUserDetailsService implements UserDetailsService, UserDetailsPas
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
         Credential credential = credentials.findById(account.getId())
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
+        // The sign-in that follows is checked against the last password reset: hand that check the value just read.
+        epochs.remember(account.getId(), account.getPasswordChangedAt());
 
         List<GrantedAuthority> authorities = account.getRoles().stream()
                 .<GrantedAuthority>map(role -> new SimpleGrantedAuthority(ROLE_PREFIX + role.name()))

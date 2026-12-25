@@ -62,6 +62,8 @@ public class UserAccount {
 
     private Instant lastLoginAt;
 
+    /** When the password last changed through a reset; sign-in sessions that began before it are ended. Null until then. */
+    private Instant passwordChangedAt;
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "role", nullable = false, length = 32)
@@ -95,5 +97,15 @@ public class UserAccount {
         failedLoginCount = 0;
         lockedUntil = null;
         lastLoginAt = now;
+    }
+
+    /**
+     * A password reset: whoever forgot the password was locked out by their own wrong guesses, so the counter and any
+     * lock go too, and every sign-in session that began earlier stops being trusted.
+     */
+    public void registerPasswordReset(Instant now) {
+        failedLoginCount = 0;
+        lockedUntil = null;
+        passwordChangedAt = now;
     }
 }

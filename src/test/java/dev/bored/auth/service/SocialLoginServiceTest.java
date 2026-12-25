@@ -55,13 +55,15 @@ class SocialLoginServiceTest {
     private FederatedIdentityRepository identities;
     @Mock
     private EmailTokenRepository tokens;
+    @Mock
+    private PasswordEpochs epochs;
 
     private SocialLoginService service;
 
     @BeforeEach
     void setUp() {
         service = new SocialLoginService(accounts, credentials, identities, tokens, Clock.fixed(NOW, ZoneOffset.UTC),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), epochs);
     }
 
     private static SocialProfile google(String email, boolean verified) {
@@ -83,6 +85,7 @@ class SocialLoginServiceTest {
     @Test
     void aLinkedIdentitySignsInAsItsAccountAndRecordsTheLogin() {
         UserAccount account = account("a@test.example", NOW, AccountStatus.ACTIVE);
+        account.registerPasswordReset(NOW.minusSeconds(60));
         when(identities.findById(KEY)).thenReturn(Optional.of(linkedTo(account)));
         when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
 
@@ -92,6 +95,8 @@ class SocialLoginServiceTest {
         assertThat(account.getLastLoginAt()).isEqualTo(NOW);
         verify(identities, never()).save(any());
         verify(accounts, never()).findByEmail(any());
+        // The sign-in is checked against the last password reset, which was read together with the account.
+        verify(epochs).remember(account.getId(), NOW.minusSeconds(60));
     }
 
     @ParameterizedTest

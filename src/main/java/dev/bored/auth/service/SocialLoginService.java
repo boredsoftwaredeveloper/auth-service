@@ -56,6 +56,7 @@ public class SocialLoginService {
     private final EmailTokenRepository tokens;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final PasswordEpochs epochs;
 
     /**
      * Returns the account the profile signs in as.
@@ -63,13 +64,17 @@ public class SocialLoginService {
      * @throws SocialLoginException when the sign-in must be refused
      */
     public UserAccount signIn(SocialProfile profile) {
+        UserAccount account;
         try {
-            return transactions.execute(status -> resolve(profile));
+            account = transactions.execute(status -> resolve(profile));
         } catch (DataIntegrityViolationException e) {
             // Two first sign-ins raced to create the same account or identity. The rows exist now, so look again.
             log.debug("Concurrent first social sign-in; resolving again");
-            return transactions.execute(status -> resolve(profile));
+            account = transactions.execute(status -> resolve(profile));
         }
+        // The sign-in is checked against the last password reset: hand that check the value just read.
+        epochs.remember(account.getId(), account.getPasswordChangedAt());
+        return account;
     }
 
     private UserAccount resolve(SocialProfile profile) {

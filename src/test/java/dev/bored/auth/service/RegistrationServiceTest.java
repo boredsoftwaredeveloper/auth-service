@@ -69,7 +69,8 @@ class RegistrationServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new RegistrationService(accounts, credentials, tokens, encoder, policy, events, TestAuthProperties.create(),
-                clock, new TransactionTemplate(mock(PlatformTransactionManager.class)), new SlidingWindowRateLimiter(clock));
+                clock, new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                new AccountMailLimiter(new SlidingWindowRateLimiter(clock)));
     }
 
     private UserAccount saved(String email) {

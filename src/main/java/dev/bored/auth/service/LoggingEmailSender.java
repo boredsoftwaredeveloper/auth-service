@@ -22,4 +22,14 @@ public class LoggingEmailSender implements EmailSender {
     public void sendVerification(String email, String verificationLink) {
         log.debug("Email verification link (no mail provider configured): {}", verificationLink);
     }
+
+    @Override
+    public void sendPasswordReset(String email, String resetLink) {
+        log.debug("Password reset link (no mail provider configured): {}", resetLink);
+    }
+
+    @Override
+    public void sendPasswordChanged(String email) {
+        log.debug("Password changed notice (no mail provider configured)");
+    }
 }

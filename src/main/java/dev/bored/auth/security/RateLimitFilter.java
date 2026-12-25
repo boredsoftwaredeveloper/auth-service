@@ -16,7 +16,7 @@ import java.util.Optional;
 
 /**
  * Limits how often one caller can hit the endpoints that guess passwords, send email or create a session: the login
- * form, sign-up, verification, resend, and the start of a Google or GitHub sign-in. It runs before the CSRF and origin
+ * form, sign-up, verification, resend, password reset, and the start of a Google or GitHub sign-in. It runs before the CSRF and origin
  * checks, so a flood is stopped whether or not each request is otherwise valid. Browser navigations (the login form
  * post, the provider sign-in start) get a redirect back to the Angular page; the JSON endpoints get {@code 429} with
  * {@code Retry-After}. Refusals set the status directly instead of using {@code sendError}, which would be turned into
@@ -62,6 +62,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new Rule("register", HttpMethod.POST, "/api/register", limits.registerPerHour(), Duration.ofHours(1)),
                 new Rule("resend", HttpMethod.POST, "/api/verify-email/resend", limits.resendPerHour(), Duration.ofHours(1)),
                 new Rule("verify", HttpMethod.POST, "/api/verify-email", limits.verifyPerHour(), Duration.ofHours(1)),
+                new Rule("forgot", HttpMethod.POST, "/api/forgot-password", limits.forgotPerHour(), Duration.ofHours(1)),
+                new Rule("reset", HttpMethod.POST, "/api/reset-password", limits.resetPerHour(), Duration.ofHours(1)),
                 // Any method: Spring's provider redirect filter answers all of them, so limiting GET alone leaves a way round.
                 new Rule("social", null, SOCIAL_PATH, limits.socialPerMinute(), Duration.ofMinutes(1)));
     }

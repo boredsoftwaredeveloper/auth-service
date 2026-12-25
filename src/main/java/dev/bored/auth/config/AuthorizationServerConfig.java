@@ -3,8 +3,10 @@ package dev.bored.auth.config;
 import dev.bored.auth.repository.ConsumedRefreshTokenRepository;
 import dev.bored.auth.security.CachingRegisteredClientRepository;
 import dev.bored.auth.security.CsrfCookieFilter;
+import dev.bored.auth.security.PasswordChangedFilter;
 import dev.bored.auth.security.ReuseDetectingAuthorizationService;
 import dev.bored.auth.security.SpaCsrfCustomizer;
+import dev.bored.auth.service.PasswordEpochs;
 import dev.bored.auth.service.RevocationService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +26,7 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.time.Clock;
@@ -45,13 +48,16 @@ public class AuthorizationServerConfig {
 
     @Bean
     @Order(1)
-    public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http, AuthProperties properties)
+    public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http, AuthProperties properties,
+                                                                      PasswordEpochs passwordEpochs)
             throws Exception {
         OAuth2AuthorizationServerConfigurer authorizationServer = OAuth2AuthorizationServerConfigurer.authorizationServer();
         http.securityMatcher(authorizationServer.getEndpointsMatcher())
                 .with(authorizationServer, configurer -> configurer.oidc(Customizer.withDefaults()))
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
                 .csrf(new SpaCsrfCustomizer(properties.csrfCookieName()))
+                // A sign-in session that began before the last password reset must not issue codes: it goes to the login page.
+                .addFilterAfter(new PasswordChangedFilter(passwordEpochs), SecurityContextHolderFilter.class)
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                         new LoginUrlAuthenticationEntryPoint(properties.frontendUrl() + "/login"),
