@@ -302,14 +302,17 @@ class AuthorizationCodeFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aDirectSignInWithoutAnAuthorizeRequestLandsOnTheSiteNotOnThisHost() throws Exception {
+    void aDirectSignInStartsTheGatewaysSignInAndTheAuthorizeRequestThatFollowsNeedsNoSecondLogin() throws Exception {
         UserAccount user = seedUser(Set.of(Role.USER), AccountStatus.ACTIVE, Instant.now());
         getJson(base() + "/api/csrf");
 
         HttpResponse<String> response = postLogin(user.getEmail(), PASSWORD, xsrf());
 
         assertThat(response.statusCode()).isEqualTo(302);
-        assertThat(location(response)).isEqualTo(FRONTEND_URL);
+        assertThat(location(response)).isEqualTo(GATEWAY_URL + "/oauth2/authorization/bored");
+        // What the gateway does next: this session is already authenticated, so authorize answers with a code.
+        HttpResponse<String> authorized = get(authorizeUrl());
+        assertThat(location(authorized)).startsWith(REDIRECT_URI + "?").contains("code=");
     }
 
     @Test

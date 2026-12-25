@@ -29,6 +29,7 @@ public abstract class AbstractIntegrationTest {
     protected static final String CLIENT_SECRET = "integration-test-client-secret";
     protected static final String ISSUER = "https://auth.test.example";
     protected static final String FRONTEND_URL = "https://app.test.example";
+    protected static final String GATEWAY_URL = "https://api.test.example";
     protected static final String REDIRECT_URI = "https://api.test.example/login/oauth2/code/bored";
 
     private static final String SIGNING_KEY = EcTestKeys.newP256Pem();

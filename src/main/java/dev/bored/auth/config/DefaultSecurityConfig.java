@@ -20,7 +20,7 @@ import org.springframework.security.web.csrf.CsrfFilter;
  * Everything outside the OAuth2 endpoints: health probes, and the form-login processing endpoint that the
  * Angular login page posts to. The page itself lives in the Angular app, so the login URL, the failure URL and
  * the CSRF cookie are all wired to it. After a successful login Spring continues the saved
- * {@code /oauth2/authorize} request.
+ * {@code /oauth2/authorize} request, or starts the gateway's sign-in when the popup was opened directly.
  *
  * @author Bored Software Developer
  * @since 2026-12-24
@@ -28,6 +28,9 @@ import org.springframework.security.web.csrf.CsrfFilter;
 @Configuration
 @EnableConfigurationProperties(AuthProperties.class)
 public class DefaultSecurityConfig {
+
+    /** The gateway's entry point for its {@code bored} client registration. */
+    private static final String GATEWAY_SIGN_IN_PATH = "/oauth2/authorization/bored";
 
     @Bean
     @Order(2)
@@ -42,9 +45,10 @@ public class DefaultSecurityConfig {
                 .formLogin(login -> login
                         .loginPage(loginPage)
                         .loginProcessingUrl("/login")
-                        // After a direct sign-in (no saved authorize request) go to the site instead of a path on
-                        // this host; a saved OAuth request still takes priority (alwaysUse = false).
-                        .defaultSuccessUrl(properties.frontendUrl(), false)
+                        // A sign-in from the popup has no saved authorize request, so start the gateway's sign-in: it
+                        // comes straight back with a code because this session is now authenticated. A saved OAuth
+                        // request still takes priority (alwaysUse = false).
+                        .defaultSuccessUrl(properties.gatewayBaseUrl() + GATEWAY_SIGN_IN_PATH, false)
                         // A redirect only: nothing about the failure is stored in a session, and the reason is
                         // limited to what the user may learn after a correct password.
                         .failureHandler((request, response, exception) -> response.sendRedirect(
