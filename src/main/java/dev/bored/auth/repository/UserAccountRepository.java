@@ -2,6 +2,7 @@ package dev.bored.auth.repository;
 
 import dev.bored.auth.domain.UserAccount;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
@@ -16,6 +17,8 @@ import java.util.UUID;
  */
 public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
 
+    /** Roles are loaded in the same query: they are always needed with the account and a second read is a round trip. */
+    @EntityGraph(attributePaths = "roles")
     Optional<UserAccount> findByEmail(String email);
 
     /** Row-locking lookups for the sign-in counters, so parallel attempts are applied one after the other. */
