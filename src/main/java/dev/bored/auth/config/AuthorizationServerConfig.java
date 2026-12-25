@@ -1,6 +1,7 @@
 package dev.bored.auth.config;
 
 import dev.bored.auth.repository.ConsumedRefreshTokenRepository;
+import dev.bored.auth.security.CachingRegisteredClientRepository;
 import dev.bored.auth.security.CsrfCookieFilter;
 import dev.bored.auth.security.ReuseDetectingAuthorizationService;
 import dev.bored.auth.security.SpaCsrfCustomizer;
@@ -12,7 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
+import org.springframework.security.oauth2.server.authorization.InMemoryOAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -26,6 +27,7 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.time.Clock;
+import java.time.Duration;
 
 /**
  * The OAuth2 / OpenID Connect endpoints ({@code /oauth2/*}, {@code /.well-known/*}, {@code /userinfo}, ...) via
@@ -37,6 +39,9 @@ import java.time.Clock;
  */
 @Configuration
 public class AuthorizationServerConfig {
+
+    /** How long the registered client is kept in memory; it only changes when the seeder runs at startup. */
+    private static final Duration CLIENT_CACHE_TTL = Duration.ofMinutes(5);
 
     @Bean
     @Order(1)
@@ -61,8 +66,8 @@ public class AuthorizationServerConfig {
     }
 
     @Bean
-    public RegisteredClientRepository registeredClientRepository(JdbcTemplate jdbcTemplate) {
-        return new JdbcRegisteredClientRepository(jdbcTemplate);
+    public RegisteredClientRepository registeredClientRepository(JdbcTemplate jdbcTemplate, Clock clock) {
+        return new CachingRegisteredClientRepository(new JdbcRegisteredClientRepository(jdbcTemplate), clock, CLIENT_CACHE_TTL);
     }
 
     @Bean
@@ -77,9 +82,9 @@ public class AuthorizationServerConfig {
                 consumedRefreshTokens, revocations, properties, clock);
     }
 
+    /** Consent is never asked for (the only client is first-party), so nothing is stored: this skips a database read per authorize request. */
     @Bean
-    public OAuth2AuthorizationConsentService authorizationConsentService(JdbcTemplate jdbcTemplate,
-                                                                         RegisteredClientRepository registeredClientRepository) {
-        return new JdbcOAuth2AuthorizationConsentService(jdbcTemplate, registeredClientRepository);
+    public OAuth2AuthorizationConsentService authorizationConsentService() {
+        return new InMemoryOAuth2AuthorizationConsentService();
     }
 }
