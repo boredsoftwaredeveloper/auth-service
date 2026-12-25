@@ -92,6 +92,7 @@ jobs:
       # Public ingress because the login screen is the Angular app and the OAuth2 endpoints are public by design;
       # access control is in the app. A domain move (e.g. to .online) only changes AUTH_ISSUER, FRONTEND_URL and
       # GATEWAY_BASE_URL below (the CSRF and session cookies are host-only, so there is no cookie domain to change).
+      # AUTH_DB_USER and BREVO_SMTP_USER are plain env vars set once on the service (usernames, not secrets).
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy ${{ env.SERVICE_NAME }} \
@@ -107,6 +108,6 @@ jobs:
             --cpu-boost \
             --concurrency=80 \
             --timeout=60 \
-            --update-secrets=AUTH_DB_USER=AUTH_DB_USER:latest,AUTH_DB_PASSWORD=AUTH_DB_PASSWORD:latest,JWT_KEY_CURRENT=JWT_KEY_CURRENT:1,BORED_WEB_CLIENT_SECRET=BORED_WEB_CLIENT_SECRET:latest,BREVO_SMTP_USER=BREVO_SMTP_USER:latest,BREVO_SMTP_KEY=BREVO_SMTP_KEY:latest,REDIS_PASSWORD=REDIS_PASSWORD:latest \
+            --update-secrets=AUTH_DB_PASSWORD=AUTH_DB_PASSWORD:latest,JWT_KEY_CURRENT=JWT_KEY_CURRENT:1,BORED_WEB_CLIENT_SECRET=BORED_WEB_CLIENT_SECRET:latest,BREVO_SMTP_KEY=BREVO_SMTP_KEY:latest,REDIS_PASSWORD=REDIS_PASSWORD:latest \
             --update-env-vars=LOG_FORMAT=dev.bored.common.logging.CloudLoggingStructuredLogFormatter,GOOGLE_CLOUD_PROJECT=${{ env.GCP_PROJECT }},MAIL_ENABLED=true,AUTH_ISSUER=https://auth.boredsoftwaredeveloper.xyz,FRONTEND_URL=https://boredsoftwaredeveloper.xyz,GATEWAY_BASE_URL=https://api.boredsoftwaredeveloper.xyz,SUPABASE_DB_HOST=aws-1-ap-southeast-2.pooler.supabase.com,REDIS_HOST=central-mullet-261978.upstash.io,REDIS_PORT=6379,REDIS_SSL_ENABLED=true,SPRING_AUTOCONFIGURE_EXCLUDE= \
             --remove-env-vars=COOKIE_DOMAIN
