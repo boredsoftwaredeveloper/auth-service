@@ -19,7 +19,11 @@ class RateLimitFilterTest {
     private final RateLimitFilter filter = new RateLimitFilter(new SlidingWindowRateLimiter(Clock.systemUTC()), TestAuthProperties.create());
 
     private MockHttpServletResponse post(String path, String forwardedFor) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        return send("POST", path, forwardedFor);
+    }
+
+    private MockHttpServletResponse send(String method, String path, String forwardedFor) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setServletPath(path);
         if (forwardedFor != null) {
             request.addHeader("X-Forwarded-For", forwardedFor);
@@ -86,6 +90,29 @@ class RateLimitFilterTest {
             filter.doFilter(request, response, chain);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(post("/oauth2/token", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void startingAProviderSignInIsLimitedWhicheverProviderAndMethodAndSendsTheBrowserBack() throws Exception {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertThat(send("GET", "/oauth2/authorization/google", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/oauth2/authorization/github", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        MockHttpServletResponse refused = send("GET", "/oauth2/authorization/google", "203.0.113.7");
+
+        assertThat(refused.getStatus()).isEqualTo(302);
+        assertThat(refused.getRedirectedUrl()).isEqualTo("https://app.test.example/login?error=throttled");
+        assertThat(refused.getHeader("Retry-After")).isNotBlank();
+        assertThat(send("POST", "/oauth2/authorization/github", "203.0.113.7").getStatus()).isEqualTo(302);
+        assertThat(send("GET", "/oauth2/authorization/google", "198.51.100.1").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void theProviderCallbackIsNeverLimitedSoARealSignInCannotBeBlockedHalfway() throws Exception {
+        for (int attempt = 0; attempt < 50; attempt++) {
+            assertThat(send("GET", "/login/oauth2/code/google", "203.0.113.7").getStatus()).isEqualTo(200);
         }
     }
 

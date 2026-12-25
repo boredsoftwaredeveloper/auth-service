@@ -37,6 +37,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    // Google and GitHub sign-in (OAuth2 client). Inert unless a provider's client id and secret are both configured.
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     // Login sessions live in Redis when REDIS_HOST is set (see application.yml) and in the database otherwise. Spring Boot
     // prefers Redis when both are available, so switching Redis off falls back to the SPRING_SESSION tables.

@@ -17,7 +17,8 @@ import org.springframework.test.context.TestPropertySource;
  */
 @TestPropertySource(properties = {
         "bored.auth.rate-limit.login-per-minute=3",
-        "bored.auth.rate-limit.resend-per-hour=2"
+        "bored.auth.rate-limit.resend-per-hour=2",
+        "bored.auth.rate-limit.social-per-minute=2"
 })
 class RateLimitIT extends AbstractIntegrationTest {
 
@@ -30,6 +31,11 @@ class RateLimitIT extends AbstractIntegrationTest {
         return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", contentType).header("X-Forwarded-For", forwardedFor)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> startProviderSignIn(String forwardedFor) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/oauth2/authorization/github"))
+                .header("X-Forwarded-For", forwardedFor).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> loginFrom(String forwardedFor) throws Exception {
@@ -59,6 +65,19 @@ class RateLimitIT extends AbstractIntegrationTest {
         HttpResponse<String> other = loginFrom("203.0.113.62");
 
         assertThat(other.headers().firstValue("Location").orElse("")).doesNotContain("throttled");
+    }
+
+    @Test
+    void startingAProviderSignInBeyondTheLimitIsRedirectedToTheThrottledPage() throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(startProviderSignIn("203.0.113.80").headers().firstValue("Location").orElse("")).doesNotContain("throttled");
+        }
+
+        HttpResponse<String> refused = startProviderSignIn("203.0.113.80");
+
+        assertThat(refused.statusCode()).isEqualTo(302);
+        assertThat(refused.headers().firstValue("Location")).contains(FRONTEND_URL + "/login?error=throttled");
+        assertThat(refused.headers().firstValue("Retry-After")).isPresent();
     }
 
     @Test

@@ -121,6 +121,16 @@ bored:
     mail:
       enabled: ${MAIL_ENABLED:false}
       from: ${MAIL_FROM:no-reply@boredsoftwaredeveloper.xyz}
+    # Google and GitHub sign-in. A provider is switched on only when both its client id and secret are set; with
+    # neither set the sign-in endpoints do not exist. Register {issuer}/login/oauth2/code/google and
+    # {issuer}/login/oauth2/code/github as the callback URLs with the providers.
+    social:
+      google:
+        client-id: ${GOOGLE_CLIENT_ID:}
+        client-secret: ${GOOGLE_CLIENT_SECRET:}
+      github:
+        client-id: ${GITHUB_CLIENT_ID:}
+        client-secret: ${GITHUB_CLIENT_SECRET:}
 
 # LOG_FORMAT switches structured JSON logs on in Cloud Run (common-lib's CloudLoggingStructuredLogFormatter); empty locally keeps logs readable.
 logging:
