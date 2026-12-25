@@ -1,5 +1,6 @@
 package dev.bored.auth.config;
 
+import dev.bored.common.util.StringUtils;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +24,7 @@ import java.time.Duration;
  * @param rateLimit      per-caller request limits on the sign-in, sign-up and verification endpoints
  * @param tokens         refresh-token reuse detection and session revocation timing
  * @param mail           outgoing email settings
+ * @param social         Google and GitHub sign-in; a provider is switched on only when both its client id and secret are set
  * @author Bored Software Developer
  * @since 2026-12-24
  */
@@ -38,7 +40,8 @@ public record AuthProperties(
         @DefaultValue Accounts accounts,
         @DefaultValue RateLimit rateLimit,
         @DefaultValue Tokens tokens,
-        @DefaultValue Mail mail) {
+        @DefaultValue Mail mail,
+        @DefaultValue Social social) {
 
     /**
      * @param id     OAuth2 client id
@@ -72,12 +75,14 @@ public record AuthProperties(
      * @param registerPerHour  sign-ups per caller per hour
      * @param resendPerHour    verification resends per caller per hour
      * @param verifyPerHour    verification attempts per caller per hour
+     * @param socialPerMinute  starts of a Google or GitHub sign-in per caller per minute
      */
     public record RateLimit(@DefaultValue("1") int trustedProxyHops,
                             @DefaultValue("10") int loginPerMinute,
                             @DefaultValue("5") int registerPerHour,
                             @DefaultValue("5") int resendPerHour,
-                            @DefaultValue("30") int verifyPerHour) {
+                            @DefaultValue("30") int verifyPerHour,
+                            @DefaultValue("20") int socialPerMinute) {
     }
 
     /**
@@ -100,5 +105,24 @@ public record AuthProperties(
     public record Mail(@DefaultValue("false") boolean enabled,
                        @DefaultValue("no-reply@boredsoftwaredeveloper.xyz") String from,
                        @DefaultValue("Bored Software Developer") String fromName) {
+    }
+
+    /**
+     * @param google Google sign-in
+     * @param github GitHub sign-in
+     */
+    public record Social(@DefaultValue Provider google, @DefaultValue Provider github) {
+    }
+
+    /**
+     * @param clientId     the OAuth client id from the provider's console; public, so it is not a secret
+     * @param clientSecret the OAuth client secret; only ever read from the environment
+     */
+    public record Provider(String clientId, String clientSecret) {
+
+        /** A provider is switched on only when it has both halves of its credentials. */
+        public boolean configured() {
+            return StringUtils.isNotBlank(clientId) && StringUtils.isNotBlank(clientSecret);
+        }
     }
 }

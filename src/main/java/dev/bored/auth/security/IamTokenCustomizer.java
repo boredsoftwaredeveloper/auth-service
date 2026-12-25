@@ -5,6 +5,7 @@ import dev.bored.auth.domain.Role;
 import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.UserAccountRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -39,6 +40,9 @@ public class IamTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
     /** Audience resource servers must require. */
     public static final String API_AUDIENCE = "bored-api";
 
+    /** Marks a sign-in through Google or GitHub, so tokens report {@code amr: fed} instead of claiming a password. */
+    public static final String FEDERATED_AUTHORITY = "AMR_FED";
+
     private static final OAuth2TokenType ID_TOKEN = new OAuth2TokenType(OidcParameterNames.ID_TOKEN);
 
     private final UserAccountRepository accounts;
@@ -70,12 +74,17 @@ public class IamTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
         claims.claim("roles", new ArrayList<>(account.getRoles().stream().map(Role::name).sorted().toList()))
                 .claim("email", account.getEmail())
                 .claim("email_verified", account.getEmailVerifiedAt() != null)
-                .claim("amr", new ArrayList<>(List.of("pwd")));
+                .claim("amr", new ArrayList<>(List.of(isFederated(context) ? "fed" : "pwd")));
         OAuth2Authorization authorization = context.getAuthorization();
         // Only the access token carries the revocation id. The ID token's own sid is Spring's (a hash of the auth session) and
         // RP-initiated logout checks it against that session: overwriting it makes every logout fail with invalid_token.
         if (accessToken && authorization != null) {
             claims.claim("sid", authorization.getId());
         }
+    }
+
+    private static boolean isFederated(JwtEncodingContext context) {
+        Authentication principal = context.getPrincipal();
+        return principal.getAuthorities().stream().anyMatch(authority -> FEDERATED_AUTHORITY.equals(authority.getAuthority()));
     }
 }

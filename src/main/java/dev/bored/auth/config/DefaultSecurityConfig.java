@@ -6,12 +6,14 @@ import dev.bored.auth.security.OriginCheckFilter;
 import dev.bored.auth.security.RateLimitFilter;
 import dev.bored.auth.security.RateLimiter;
 import dev.bored.auth.security.SpaCsrfCustomizer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.oauth2.client.OAuth2LoginConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -30,12 +32,13 @@ import org.springframework.security.web.csrf.CsrfFilter;
 public class DefaultSecurityConfig {
 
     /** The gateway's entry point for its {@code bored} client registration. */
-    private static final String GATEWAY_SIGN_IN_PATH = "/oauth2/authorization/bored";
+    static final String GATEWAY_SIGN_IN_PATH = "/oauth2/authorization/bored";
 
     @Bean
     @Order(2)
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, AuthProperties properties,
-                                                          RateLimiter rateLimiter) throws Exception {
+                                                          RateLimiter rateLimiter,
+                                                          ObjectProvider<Customizer<OAuth2LoginConfigurer<HttpSecurity>>> socialLogin) throws Exception {
         String loginPage = properties.frontendUrl() + "/login";
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
@@ -59,6 +62,11 @@ public class DefaultSecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(
                         csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
+        // Google and GitHub sign-in exists only when a provider is configured (see SocialLoginConfig).
+        Customizer<OAuth2LoginConfigurer<HttpSecurity>> social = socialLogin.getIfAvailable();
+        if (social != null) {
+            http.oauth2Login(social);
+        }
         return http.build();
     }
 }

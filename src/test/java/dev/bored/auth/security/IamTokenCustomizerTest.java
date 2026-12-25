@@ -11,6 +11,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -65,10 +67,15 @@ class IamTokenCustomizerTest {
     }
 
     private JwtEncodingContext context(OAuth2TokenType type, AuthorizationGrantType grant, OAuth2Authorization authorization) {
+        return context(type, grant, authorization, List.of());
+    }
+
+    private JwtEncodingContext context(OAuth2TokenType type, AuthorizationGrantType grant, OAuth2Authorization authorization,
+                                       List<GrantedAuthority> authorities) {
         JwtEncodingContext.Builder builder = JwtEncodingContext
                 .with(JwsHeader.with(SignatureAlgorithm.RS256), JwtClaimsSet.builder().claim("sub", userId.toString()))
                 .registeredClient(client)
-                .principal(new UsernamePasswordAuthenticationToken(userId.toString(), "n/a", List.of()))
+                .principal(new UsernamePasswordAuthenticationToken(userId.toString(), "n/a", authorities))
                 .tokenType(type)
                 .authorizationGrantType(grant);
         if (authorization != null) {
@@ -99,6 +106,17 @@ class IamTokenCustomizerTest {
         JwsHeader header = context.getJwsHeader().build();
         assertThat(header.getAlgorithm()).isEqualTo(SignatureAlgorithm.ES256);
         assertThat(header.getKeyId()).isEqualTo(keys.keyId());
+    }
+
+    @Test
+    void aSignInThroughAProviderIsReportedAsFedInsteadOfClaimingAPassword() {
+        when(accounts.findById(userId)).thenReturn(Optional.of(account(AccountStatus.ACTIVE, Instant.now())));
+        JwtEncodingContext context = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.AUTHORIZATION_CODE, authorization(),
+                List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority(IamTokenCustomizer.FEDERATED_AUTHORITY)));
+
+        customizer.customize(context);
+
+        assertThat(context.getClaims().build().getClaims()).containsEntry("amr", List.of("fed"));
     }
 
     @Test

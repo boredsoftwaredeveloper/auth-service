@@ -27,6 +27,7 @@ phases.
 | `DB_SSL_MODE`, `DB_SSL_ROOT_CERT` | Default `verify-full` against the bundled Supabase root CA (`certs/supabase-ca.crt`); `SPRING_PROFILES_ACTIVE=local` switches to `sslmode=disable` for a local Postgres |
 | `MAIL_ENABLED`, `MAIL_FROM` | Send real email through Brevo; `MAIL_FROM` must be on a domain authenticated in Brevo (default `no-reply@boredsoftwaredeveloper.xyz`) |
 | `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP login and key (`smtp-relay.brevo.com:587`, STARTTLS) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign-in with Google / GitHub. A provider is on only when both of its values are set (see [Sign in with Google and GitHub](#sign-in-with-google-and-github)); the ids are public, the secrets come from Secret Manager |
 
 Data lives in schema `iam` (not exposed through the Supabase Data API). Flyway history table: `flyway_schema_history_auth`.
 
@@ -61,7 +62,8 @@ The SMTP connection verifies the relay's certificate and host name.
 ### Rate limits
 
 Per caller address (`bored.auth.rate-limit.*`): `POST /login` 10 per minute, `/api/register` 5 per
-hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour. A blocked login post is redirected to
+hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour, and starting a Google or GitHub sign-in
+(`/oauth2/authorization/*`, any method) 20 per minute. A blocked login post or provider sign-in start is redirected to
 `/login?error=throttled`; the JSON endpoints answer `429` with `Retry-After`. The filter runs before the CSRF and origin
 checks. Each account also receives at most 3 follow-up verification emails per hour (resends and re-registrations),
 so nobody can mail-bomb an address or use up the daily Brevo quota.
@@ -97,6 +99,42 @@ plan), sign-in fails. Setting `SPRING_AUTOCONFIGURE_EXCLUDE` to the two Redis au
 `application.yml` moves sessions back to the database and the rate limits to memory without a code change (sessions in
 progress start again); clear it to switch Redis back on. `RedisSessionFlowIT` runs the whole authorization-code flow
 against a Redis container.
+
+### Sign in with Google and GitHub
+
+Off until a provider has both halves of its credentials (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` +
+`GITHUB_CLIENT_SECRET`). With none set the endpoints do not exist (`SocialLoginDisabledIT`), and a provider with only one
+half stays off (a plain property condition would count an empty variable as set). The Angular login page links to
+`<issuer>/oauth2/authorization/google` (or `github`); the provider authenticates the person and sends the browser to
+`<issuer>/login/oauth2/code/<provider>`, which is the callback to register with the provider. It is built from
+`AUTH_ISSUER`, not from the incoming request, so it is always the registered address.
+
+Which account a provider sign-in belongs to (`SocialLoginService`):
+
+1. An identity that is already linked (`iam.federated_identity`, keyed by the provider and the provider's own id for the
+   person, never the email) signs in as its account, even if the address at the provider has changed.
+2. Otherwise the provider must vouch for the address: `email_verified` in Google's ID token, or the primary address GitHub
+   marks as verified (read from `/user/emails`; the public profile email is ignored). A missing or unverified address is
+   refused and nothing is stored.
+3. An existing active account with that address gets the identity linked. If nobody had verified that address, the account
+   becomes verified and **its password is removed**: whoever registered the address with a password only they know must
+   not keep access (the same reasoning as re-registration above).
+4. With no account for the address a new one is created, with the `USER` role only and no password.
+
+A disabled or locked account never signs in this way. A temporary lock from wrong passwords does not apply: it guards
+password guessing, and this sign-in uses no password. Every refusal ends on `/login?error=sso`, the same page and
+message whatever the reason, so it never shows which accounts exist (the reason is only logged), and the session is
+ended.
+
+After that the session is what a password sign-in leaves: a plain Spring `User` named by the account id, so token
+issuing and logout work unchanged, plus an `AMR_FED` marker that makes tokens carry `amr: ["fed"]` instead of
+`["pwd"]`. The provider's own access token is used once to read the profile and then dropped. `SocialLoginFlowIT` runs
+the real flow for both providers against a stand-in (`FakeOAuthProvider`), including the account rules, refresh and
+logout.
+
+Setup: a Google Cloud OAuth client (type web application, consent screen published with the scopes `openid`, `email` and
+`profile`) and a GitHub OAuth App, each with the callback above. Put the ids in the environment and the secrets in
+Secret Manager.
 
 ## Refresh-token reuse and session revocation
 
