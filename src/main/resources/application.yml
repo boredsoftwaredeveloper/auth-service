@@ -5,10 +5,10 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
-  # Redis holds only the shared rate-limit counters. With REDIS_HOST unset, Spring Boot's Redis auto-configuration is
-  # excluded and the limiter counts in this instance's memory; in Cloud Run SPRING_AUTOCONFIGURE_EXCLUDE is set to an
-  # empty value to switch it on. Short timeouts: a slow Redis must never hold up a login (the limiter then falls back
-  # to per-instance counts).
+  # Redis holds the login sessions and the shared rate-limit counters. With REDIS_HOST unset, Spring Boot's Redis
+  # auto-configuration is excluded: sessions then fall back to the database and the limiter counts per instance (local
+  # runs and most tests); in Cloud Run SPRING_AUTOCONFIGURE_EXCLUDE is set to an empty value to switch it on.
+  # The timeouts leave room for the TLS handshake of a cold connection: a session read that times out fails a sign-in.
   autoconfigure:
     exclude: ${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration}
   data:
@@ -18,8 +18,8 @@ spring:
       password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      connect-timeout: 1s
-      timeout: 300ms
+      connect-timeout: 3s
+      timeout: 3s
       repositories:
         enabled: false
 
@@ -51,8 +51,13 @@ spring:
       hibernate:
         default_schema: iam
 
-  # Login state spans several requests and Cloud Run may run more than one instance, so sessions are shared.
+  # Login state spans several requests and Cloud Run may run more than one instance, so sessions are shared: in Redis
+  # when it is switched on (see above), otherwise in the database. The gateway keeps its sessions in the same Redis under
+  # the default namespace, so these get their own. The default (non-indexed) repository never calls CONFIG, which
+  # Upstash blocks.
   session:
+    redis:
+      namespace: auth:session
     jdbc:
       initialize-schema: never
 

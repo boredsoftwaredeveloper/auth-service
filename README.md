@@ -71,13 +71,32 @@ than all instances together, so a local refusal is always correct and costs no R
 the shared Redis count (`RedisRateLimiter`, one atomic Lua script per call), so all Cloud Run instances see one number
 and deploys no longer reset it. Redis is used only when `REDIS_HOST` is set and `SPRING_AUTOCONFIGURE_EXCLUDE` is empty
 (Cloud Run sets both, plus `REDIS_PORT`, `REDIS_SSL_ENABLED` and the `REDIS_PASSWORD` secret); otherwise it is memory only.
-Redis holds nothing but these counters, under hashed keys `rl:<rule>:<hash of the caller>` that expire with their window.
-If Redis is slow (300 ms timeout) or down, the instance's own limits apply and Redis is skipped for 30 seconds, so
+Redis also holds the login sessions (see below); apart from those it holds only these counters, under hashed keys
+`rl:<rule>:<hash of the caller>` that expire with their window.
+If Redis is slow (3 s timeout) or down, the instance's own limits apply and Redis is skipped for 30 seconds, so
 limits degrade to per-instance and never to "none".
 
 The caller address is the **last** `X-Forwarded-For` entry (the one Cloud Run's front end appended; earlier entries are
 client-controlled), counted with `trusted-proxy-hops` (1). Spring's forwarded-header filter would strip that header
 and set the remote address from the *first* entry, so `ForwardedHeaderConfig` records the raw header first.
+
+### Login sessions
+
+The auth server's own browser session (the `__Host-SESSION` cookie: the saved authorize request, then the signed-in
+user, between the Angular form post and the redirect back to `/oauth2/authorize`) is a Spring Session. With Redis
+switched on (see above) it lives there, under keys `auth:session:sessions:<id>`, and expires with
+`server.servlet.session.timeout` (30 minutes idle). The gateway keeps its sessions in the same Redis under the default
+`spring:session` namespace, so the two never mix. The default (non-indexed) repository is used because it never calls
+`CONFIG`, which Upstash blocks, and nothing looks sessions up by user. Without Redis (local runs and most tests) Spring
+Boot, which prefers Redis whenever it is available, uses the `SPRING_SESSION` tables in the database instead. Either way
+the cookie is written by Spring Session, which honours `X-Forwarded-Proto`, so it is `Secure` behind Cloud Run's TLS
+termination (`CsrfCookieIT`); Tomcat's own sessions would not be, and browsers reject a `__Host-` cookie without `Secure`.
+
+Redis is therefore a sign-in dependency: if it is down or over its monthly command quota (500,000 on the Upstash free
+plan), sign-in fails. Setting `SPRING_AUTOCONFIGURE_EXCLUDE` to the two Redis auto-configurations listed in
+`application.yml` moves sessions back to the database and the rate limits to memory without a code change (sessions in
+progress start again); clear it to switch Redis back on. `RedisSessionFlowIT` runs the whole authorization-code flow
+against a Redis container.
 
 ## Refresh-token reuse and session revocation
 

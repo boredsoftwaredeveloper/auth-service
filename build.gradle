@@ -38,6 +38,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // Login sessions live in Redis when REDIS_HOST is set (see application.yml) and in the database otherwise. Spring Boot
+    // prefers Redis when both are available, so switching Redis off falls back to the SPRING_SESSION tables.
+    implementation 'org.springframework.session:spring-session-data-redis'
     implementation 'org.springframework.session:spring-session-jdbc'
     // Shared counters for the rate limiter; switched on only when REDIS_HOST is set (see application.yml).
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
