@@ -32,7 +32,8 @@ spring:
     password: ${AUTH_DB_PASSWORD:}
     hikari:
       maximum-pool-size: 3
-      minimum-idle: 0
+      # A fresh connection takes seconds over the long link to the database, so keep one open between requests.
+      minimum-idle: 1
       connection-init-sql: SET search_path TO iam
 
   flyway:
