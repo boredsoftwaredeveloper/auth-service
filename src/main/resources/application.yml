@@ -97,6 +97,9 @@ management:
     mail:
       # An SMTP outage must not make the service look unhealthy to Cloud Run.
       enabled: false
+    redis:
+      # The rate limiter fails open, so a slow or unreachable Redis must not turn /actuator/health into a 503.
+      enabled: false
 
 bored:
   auth:
