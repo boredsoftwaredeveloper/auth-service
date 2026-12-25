@@ -48,8 +48,9 @@ parallel attempts are all counted. Accounts cannot sign in until the email addre
 a correct password, so a wrong password gets the same generic error as an unknown address, and a correct one is sent
 to `/login?error=unverified`. Registering an address that is still unverified replaces the earlier password and sends
 a fresh link, so nobody can pre-register someone else's address and keep the account. A sign-in that was not started by
-an OAuth authorize request (the login page opened directly) is sent to `FRONTEND_URL`; a saved authorize request is
-always continued first.
+an OAuth authorize request (the login popup opened directly) is sent to the gateway's `/oauth2/authorization/bored`, which
+starts the authorization-code flow and comes straight back with a code; a saved authorize request is always continued
+first.
 
 Verification emails are sent asynchronously after the transaction commits (Spring `@TransactionalEventListener` +
 `@Async`), so mail latency cannot reveal whether an address is new, and a delivery failure never fails the request.
