@@ -9,7 +9,6 @@ import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.EmailTokenRepository;
 import dev.bored.auth.repository.UserAccountRepository;
-import dev.bored.auth.security.RateLimiter;
 import dev.bored.auth.security.Tokens;
 import dev.bored.common.exception.GenericException;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -54,7 +52,7 @@ public class RegistrationService {
     private final AuthProperties properties;
     private final Clock clock;
     private final TransactionTemplate transactions;
-    private final RateLimiter rateLimiter;
+    private final AccountMailLimiter mailLimiter;
 
     public void register(String rawEmail, String password) {
         String email = normalize(rawEmail);
@@ -125,16 +123,10 @@ public class RegistrationService {
 
     /**
      * Caps the follow-up emails (resends and re-registrations; the first email after sign-up is not counted) one
-     * account can be sent per hour, so nobody can mail-bomb an address or burn the daily Brevo quota. Counted per
-     * instance, and keyed by account id so no address is held in memory.
+     * account can be sent per hour.
      */
     private boolean mayEmail(UserAccount account) {
-        boolean allowed = rateLimiter.tryAcquire("verification-mail:" + account.getId(),
-                properties.accounts().verificationEmailsPerHour(), Duration.ofHours(1)).allowed();
-        if (!allowed) {
-            log.warn("Verification email limit reached for account {}", account.getId());
-        }
-        return allowed;
+        return mailLimiter.tryAcquire("verification", account.getId(), properties.accounts().verificationEmailsPerHour());
     }
 
     private void issueVerification(UserAccount account) {

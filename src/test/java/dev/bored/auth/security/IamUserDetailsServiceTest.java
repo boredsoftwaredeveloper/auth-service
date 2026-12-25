@@ -6,6 +6,7 @@ import dev.bored.auth.domain.Role;
 import dev.bored.auth.domain.UserAccount;
 import dev.bored.auth.repository.CredentialRepository;
 import dev.bored.auth.repository.UserAccountRepository;
+import dev.bored.auth.service.PasswordEpochs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,13 +40,15 @@ class IamUserDetailsServiceTest {
     private UserAccountRepository accounts;
     @Mock
     private CredentialRepository credentials;
+    @Mock
+    private PasswordEpochs epochs;
 
     private IamUserDetailsService service;
     private UserAccount account;
 
     @BeforeEach
     void setUp() {
-        service = new IamUserDetailsService(accounts, credentials, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new IamUserDetailsService(accounts, credentials, Clock.fixed(NOW, ZoneOffset.UTC), epochs);
         account = new UserAccount("owner@test.example", Set.of(Role.OWNER, Role.USER));
         account.setId(UUID.randomUUID());
     }
@@ -53,6 +56,16 @@ class IamUserDetailsServiceTest {
     private void stubFound() {
         when(accounts.findByEmail("owner@test.example")).thenReturn(Optional.of(account));
         when(credentials.findById(account.getId())).thenReturn(Optional.of(new Credential(account.getId(), "{bcrypt}hash")));
+    }
+
+    @Test
+    void theLastPasswordResetReadWithTheAccountIsHandedToTheSessionCheck() {
+        account.registerPasswordReset(NOW.minusSeconds(60));
+        stubFound();
+
+        service.loadUserByUsername("owner@test.example");
+
+        verify(epochs).remember(account.getId(), NOW.minusSeconds(60));
     }
 
     @Test

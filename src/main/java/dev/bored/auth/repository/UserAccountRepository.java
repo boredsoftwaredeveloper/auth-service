@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,6 +17,13 @@ import java.util.UUID;
  * @since 2026-12-24
  */
 public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
+
+    /** Just the one column the sign-in session check needs, without loading the account and its roles. */
+    interface PasswordEpoch {
+        Instant getPasswordChangedAt();
+    }
+
+    Optional<PasswordEpoch> findPasswordEpochById(UUID id);
 
     /** Roles are loaded in the same query: they are always needed with the account and a second read is a round trip. */
     @EntityGraph(attributePaths = "roles")

@@ -19,7 +19,10 @@ import org.springframework.test.context.DynamicPropertySource;
         "bored.auth.rate-limit.register-per-hour=100000",
         "bored.auth.rate-limit.resend-per-hour=100000",
         "bored.auth.rate-limit.verify-per-hour=100000",
-        "bored.auth.accounts.verification-emails-per-hour=100000"
+        "bored.auth.rate-limit.forgot-per-hour=100000",
+        "bored.auth.rate-limit.reset-per-hour=100000",
+        "bored.auth.accounts.verification-emails-per-hour=100000",
+        "bored.auth.accounts.reset-emails-per-hour=100000"
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)

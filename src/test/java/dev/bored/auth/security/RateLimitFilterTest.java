@@ -117,6 +117,20 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void forgotPasswordIsLimitedToFivePerHourAndResetToThirty() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(post("/api/forgot-password", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+        for (int attempt = 0; attempt < 30; attempt++) {
+            assertThat(post("/api/reset-password", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(post("/api/forgot-password", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(post("/api/reset-password", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(post("/api/forgot-password", "198.51.100.1").getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void callersWithoutAForwardedHeaderAreKeyedByTheConnectionAddress() throws Exception {
         for (int attempt = 0; attempt < 5; attempt++) {
             post("/api/register", null);

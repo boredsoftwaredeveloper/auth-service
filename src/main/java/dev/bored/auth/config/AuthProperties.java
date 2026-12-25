@@ -62,11 +62,15 @@ public record AuthProperties(
      * @param lockDuration             how long a lock lasts
      * @param verificationTtl          how long an email verification link stays valid
      * @param verificationEmailsPerHour verification emails one account can be sent per hour (counted per instance)
+     * @param resetTtl                 how long a password reset link stays valid
+     * @param resetEmailsPerHour       password reset emails one account can be sent per hour (counted per instance)
      */
     public record Accounts(@DefaultValue("5") int maxFailedLogins,
                            @DefaultValue("15m") Duration lockDuration,
                            @DefaultValue("24h") Duration verificationTtl,
-                           @DefaultValue("3") int verificationEmailsPerHour) {
+                           @DefaultValue("3") int verificationEmailsPerHour,
+                           @DefaultValue("24h") Duration resetTtl,
+                           @DefaultValue("3") int resetEmailsPerHour) {
     }
 
     /**
@@ -76,13 +80,17 @@ public record AuthProperties(
      * @param resendPerHour    verification resends per caller per hour
      * @param verifyPerHour    verification attempts per caller per hour
      * @param socialPerMinute  starts of a Google or GitHub sign-in per caller per minute
+     * @param forgotPerHour    password reset requests per caller per hour
+     * @param resetPerHour     password reset attempts (a new password with a link) per caller per hour
      */
     public record RateLimit(@DefaultValue("1") int trustedProxyHops,
                             @DefaultValue("10") int loginPerMinute,
                             @DefaultValue("5") int registerPerHour,
                             @DefaultValue("5") int resendPerHour,
                             @DefaultValue("30") int verifyPerHour,
-                            @DefaultValue("20") int socialPerMinute) {
+                            @DefaultValue("20") int socialPerMinute,
+                            @DefaultValue("5") int forgotPerHour,
+                            @DefaultValue("30") int resetPerHour) {
     }
 
     /**

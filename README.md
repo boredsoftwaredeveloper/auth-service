@@ -43,6 +43,8 @@ They must also come from the app's origin: a foreign `Origin` (or a cross-site `
 | `POST /api/register` `{email, password}` | 202 whether or not the address is taken (no user enumeration); 400 for invalid input, a password outside 12-128 characters, or a breached password |
 | `POST /api/verify-email` `{token}` | 204; 400 for an unknown, expired or already used link |
 | `POST /api/verify-email/resend` `{email}` | 202, always |
+| `POST /api/forgot-password` `{email}` | 202, always: the same answer for an unknown, unverified, social-only or disabled account (see [Password reset](#password-reset)) |
+| `POST /api/reset-password` `{token, password}` | 204; 400 for an unknown, used or expired link, or a password the rules refuse (the link then stays usable) |
 
 Five wrong passwords lock an account for 15 minutes (`bored.auth.accounts.*`); the counters are updated under a row lock, so
 parallel attempts are all counted. Accounts cannot sign in until the email address is verified: the check runs only after
@@ -59,14 +61,51 @@ With `MAIL_ENABLED=true` they go out through Brevo's SMTP relay using Spring's `
 `LoggingEmailSender` only writes the link to the log at DEBUG level (local profile), so it never reaches production logs.
 The SMTP connection verifies the relay's certificate and host name.
 
+### Password reset
+
+`POST /api/forgot-password` always answers `202` with the same body, whether or not the address has an account, and the
+email goes out after the commit (like the verification email), so neither the answer nor its timing says who is
+registered. Only an `ACTIVE` account is sent a link; a disabled or locked one gets nothing. An account that never
+verified its address can reset too: the link proves the mailbox, so using it also verifies the address and replaces any
+password a squatter set. An account that signs in only with Google or GitHub gets its first password this way.
+
+The link is `<frontend>/reset-password?token=...`: 256 random bits, only the SHA-256 stored (`email_token`, purpose
+`RESET_PASSWORD`), valid for `bored.auth.accounts.reset-ttl` (24 hours), usable once (the row is locked while it is
+redeemed, so two parallel submissions cannot both win), and asking again replaces any link that was still unused. A
+password the rules refuse (length, breached-password check) is a `400` and leaves the link usable; an unknown, used or
+expired link, or one for an account that is no longer active, is the same `400` "invalid or has expired".
+
+A reset ends everything the old password opened:
+
+- **Token sessions.** The account's authorizations are deleted (no refresh token works any more) and each session id is
+  denylisted (`/api/revoked-sessions`), so access tokens already issued are refused by the resource servers within about
+  half a minute. This is `SessionRevocationService`, the same two steps taken when a refresh-token replay reveals theft.
+- **Login cookies on the auth server.** These live in Redis without an index, so they cannot be listed per user. Instead
+  every sign-in (the form, Google, GitHub) records its moment in the session (`AuthenticatedAtStrategy`), the reset sets
+  `user_account.password_changed_at`, and `PasswordChangedFilter` (on both security chains) ends a session whose sign-in
+  came before that moment: the request carries on as anonymous, so an authorize request goes to the login page. The
+  moment of sign-in is used, not the moment the session was created: a session can start before the reset and be signed in
+  after it. The value is cached for 30 seconds per instance (`PasswordEpochs`), so a normal request costs no database read;
+  the instance that handled the reset evicts it after the commit, another instance notices within 30 seconds. A session
+  from before the feature existed has no recorded moment and is ended on the first request after that account's first reset.
+- The failure counter and any lock from wrong passwords are cleared, and the owner gets a "your password was changed" email.
+
+Limits worth knowing: the reset link is valid for 24 hours, which is long (a shorter `reset-ttl` is safer; the link is
+single-use and newest-only, and the owner is told by email whenever a password changes); the gateway's own session (the
+`__Host-SESSION` cookie on the API host) is not listed either, but it holds only tokens, which the reset has just revoked,
+so it is signed out at its next refresh; and email delivery depends on Brevo (a failure is logged as a warning and is
+silent to the user by design, so the user can simply ask again). The service logs the account id of each request and
+reset, never the email address; these lines become audit events when the audit framework exists.
+
 ### Rate limits
 
 Per caller address (`bored.auth.rate-limit.*`): `POST /login` 10 per minute, `/api/register` 5 per
-hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour, and starting a Google or GitHub sign-in
+hour, `/api/verify-email/resend` 5 per hour, `/api/verify-email` 30 per hour, `/api/forgot-password` 5 per hour,
+`/api/reset-password` 30 per hour, and starting a Google or GitHub sign-in
 (`/oauth2/authorization/*`, any method) 20 per minute. A blocked login post or provider sign-in start is redirected to
 `/login?error=throttled`; the JSON endpoints answer `429` with `Retry-After`. The filter runs before the CSRF and origin
-checks. Each account also receives at most 3 follow-up verification emails per hour (resends and re-registrations),
-so nobody can mail-bomb an address or use up the daily Brevo quota.
+checks. Each account also receives at most 3 follow-up verification emails per hour (resends and re-registrations)
+and 3 reset emails per hour, so nobody can mail-bomb an address or use up the daily Brevo quota.
 
 Counts are kept in two tiers (`TieredRateLimiter`). Each instance counts in memory first; an instance never counts more
 than all instances together, so a local refusal is always correct and costs no Redis call. Requests that pass go on to
